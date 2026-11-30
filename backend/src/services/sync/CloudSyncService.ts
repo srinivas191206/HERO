@@ -36,6 +36,39 @@ export interface SyncResult {
 export class CloudSyncService {
   private static syncTimer: NodeJS.Timeout | null = null;
   private static isSyncing = false;
+  private static lastReachableCache: { ok: boolean; checkedAt: number } | null = null;
+
+  static async checkCloudReachable(force = false): Promise<boolean> {
+    const config = this.getCloudConfig();
+    if (!config.configured) {
+      this.lastReachableCache = { ok: false, checkedAt: Date.now() };
+      return false;
+    }
+
+    const now = Date.now();
+    if (!force && this.lastReachableCache && now - this.lastReachableCache.checkedAt < 8000) {
+      return this.lastReachableCache.ok;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const key = config.supabaseAnonKey || config.supabaseServiceRoleKey;
+      const res = await fetch(`${config.supabaseUrl}/rest/v1/districts?select=id&limit=1`, {
+        method: 'GET',
+        headers: key ? { apikey: key, Authorization: `Bearer ${key}` } : {},
+        signal: controller.signal
+      });
+      const ok = res.status < 500;
+      this.lastReachableCache = { ok, checkedAt: now };
+      return ok;
+    } catch {
+      this.lastReachableCache = { ok: false, checkedAt: now };
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   static getCloudConfig() {
     const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
@@ -105,6 +138,9 @@ export class CloudSyncService {
       failedCount: counts?.failedCount || 0,
       syncedCount: counts?.syncedCount || 0,
       cloudConfigured: config.configured,
+      linkOnline: Boolean(this.lastReachableCache?.ok && district?.status === 'online'),
+      cloudReachable: Boolean(this.lastReachableCache?.ok),
+      onlineOnlyStateLink: true,
       syncEndpoint: config.syncEndpoint || null,
       availableDistricts: db.prepare('SELECT id, code, name, status, center_lat, center_lng FROM districts ORDER BY created_at ASC').all()
     };
@@ -471,6 +507,8 @@ export class CloudSyncService {
         const messageRows: any[] = [];
         const evidenceRows: any[] = [];
         const auditRows: any[] = [];
+        const stationRows: any[] = [];
+        const facilityRows: any[] = [];
 
         for (const item of pendingItems) {
           const p = JSON.parse(item.payload);
@@ -478,6 +516,8 @@ export class CloudSyncService {
             incidentRows.push({
               id: p.id,
               district_id: targetDistrict,
+              police_station_id: p.policeStationId ?? null,
+              police_station_name: p.policeStationName ?? null,
               title: p.title,
               description: p.description ?? '',
               priority: p.priority,
@@ -524,6 +564,46 @@ export class CloudSyncService {
               ip_address: p.ipAddress ?? null,
               timestamp: p.timestamp
             });
+          } else if (item.entityType === 'police_station') {
+            stationRows.push({
+              id: p.id,
+              code: p.code,
+              name: p.name,
+              district_id: targetDistrict,
+              division_name: p.divisionName ?? null,
+              subdivision_name: p.subdivisionName ?? null,
+              circle_name: p.circleName ?? null,
+              mandal_name: p.mandalName ?? null,
+              village_name: p.villageName ?? null,
+              phone_no: p.phoneNo ?? null,
+              lat: p.lat,
+              lng: p.lng,
+              source: p.source || 'district_created',
+              status: p.status || 'active',
+              created_by: p.createdBy ?? null,
+              created_at: p.createdAt || nowTs
+            });
+          } else if (item.entityType === 'facility') {
+            facilityRows.push({
+              id: p.id,
+              district_id: targetDistrict,
+              police_station_id: p.policeStationId ?? null,
+              category: p.category,
+              sub_type: p.subType,
+              name: p.name,
+              status: p.status,
+              total_capacity: p.totalCapacity ?? 0,
+              available_count: p.availableCount ?? 0,
+              personnel_count: p.personnelCount ?? 0,
+              contact_no: p.contactNo ?? null,
+              address: p.address ?? null,
+              lat: p.lat ?? null,
+              lng: p.lng ?? null,
+              source: p.source || 'operator',
+              notes: p.notes ?? null,
+              updated_by: p.updatedBy ?? null,
+              updated_at: p.updatedAt || nowTs
+            });
           }
         }
 
@@ -531,6 +611,13 @@ export class CloudSyncService {
         await postgrestUpsert('messages', messageRows);
         await postgrestUpsert('evidence', evidenceRows);
         await postgrestUpsert('audit_logs', auditRows);
+        if (stationRows.length > 0) {
+          await postgrestUpsert('police_stations', stationRows).catch(() => {});
+        }
+        if (facilityRows.length > 0) {
+          await postgrestUpsert('facilities', facilityRows).catch(() => {});
+        }
+        this.lastReachableCache = { ok: true, checkedAt: nowTs };
 
         if (officerSnapshots.length > 0) {
           const offRows = officerSnapshots.map((off: any) => ({
@@ -619,6 +706,71 @@ export class CloudSyncService {
       };
     } finally {
       this.isSyncing = false;
+    }
+  }
+
+  /**
+   * Immediately upserts a single critical incident (e.g., SafeWalk P1 SOS ping) to Supabase
+   * when service-role credentials are present; gracefully returns false when offline.
+   */
+  static async pushSingleIncidentDirect(incident: {
+    id: string;
+    districtId?: string;
+    title: string;
+    description: string;
+    priority: string;
+    status: string;
+    locationLat: number | null;
+    locationLng: number | null;
+    reporterId: string;
+    assigneeId: string | null;
+    timestamp: number;
+    timeline: string | Array<Record<string, unknown>>;
+  }): Promise<boolean> {
+    const config = this.getCloudConfig();
+    if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
+      return false;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const parsedTimeline =
+        typeof incident.timeline === 'string'
+          ? JSON.parse(incident.timeline || '[]')
+          : incident.timeline || [];
+
+      const res = await fetch(`${config.supabaseUrl}/rest/v1/incidents?on_conflict=id`, {
+        method: 'POST',
+        headers: {
+          apikey: config.supabaseServiceRoleKey,
+          Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify([
+          {
+            id: incident.id,
+            district_id: incident.districtId || getActiveDistrictId(),
+            title: incident.title,
+            description: incident.description ?? '',
+            priority: incident.priority,
+            status: incident.status,
+            location_lat: incident.locationLat ?? null,
+            location_lng: incident.locationLng ?? null,
+            reporter_id: incident.reporterId,
+            assignee_id: incident.assigneeId ?? null,
+            timestamp: incident.timestamp,
+            timeline: parsedTimeline
+          }
+        ]),
+        signal: controller.signal
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

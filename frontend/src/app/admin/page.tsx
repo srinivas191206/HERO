@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { HUDPanel } from '../../components/ui/HUDPanel';
 import { TacticalMap } from '../../components/shared/TacticalMap';
+import { SafeWalkSosMonitorCard } from '../../components/shared/SafeWalkSosMonitorCard';
 import { Hero3DGisView, FlyTo3DTarget } from '../../components/shared/Hero3DGisView';
 import { IntelligenceModuleRenderer } from '../../components/intelligence/IntelligenceModuleRenderer';
 import { IncidentTrendsCard } from '../../components/admin/IncidentTrendsCard';
@@ -17,7 +18,8 @@ import { AP_DISTRICTS, getTacticalFacilitiesForDistrict, matchApDistrict } from 
 import { fetchBatchWeather } from '../../services/intelligence/OpenMeteoService';
 import { SupabaseStateClient, SupabaseSessionExpiredError } from '../../services/cloud/SupabaseStateClient';
 import { clientEventBus } from '../../services/events/EventBus';
-import { AuditLog, DistrictSummary, Incident, StateInfrastructureHealth, User } from '../../types';
+import { AuditLog, DistrictFacilitySummary, DistrictSummary, Incident, StateInfrastructureHealth, User } from '../../types';
+import { buildIncidentNavigationTarget, CredentialsDirectoryPayload } from '../../utils/dispatchNavigation';
 import {
   Bell, Box, Building2, CheckCircle2, Cloud, CloudLightning, CloudRain,
   Download, ExternalLink, Flame, Globe2, LogOut, Map as MapIcon, Menu,
@@ -44,9 +46,13 @@ export default function StateAdminPortal() {
   const { user, token, authMode, logout, isAuthenticated, isLoading } = useAuth();
   const { isOnline, activeAlerts, clearAlerts } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'map3d' | 'provision' | 'map' | IntelligenceModuleId>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'facilities' | 'map3d' | 'provision' | 'map' | IntelligenceModuleId>('overview');
   const [kpiFilter, setKpiFilter] = useState<KpiFilter>('all');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const [onlineOnlyBlocked, setOnlineOnlyBlocked] = useState<boolean>(false);
+  const [districtFacilityRows, setDistrictFacilityRows] = useState<DistrictFacilitySummary[]>([]);
+  const [credentialsDir, setCredentialsDir] = useState<CredentialsDirectoryPayload | null>(null);
+  const [selectedStateIncidentId, setSelectedStateIncidentId] = useState<string | null>(null);
 
   const [selected3dDistrictName, setSelected3dDistrictName] = useState<string>('');
   const [pending3dFlyTo, setPending3dFlyTo] = useState<FlyTo3DTarget | null>(null);
@@ -81,10 +87,16 @@ export default function StateAdminPortal() {
 
   const fetchOverview = useCallback(async (silent = false) => {
     if (!token) return;
+    if (!isOnline) {
+      setOnlineOnlyBlocked(true);
+      setFetchError('Offline: State Command HQ & District-to-State connectivity are online-only.');
+      return;
+    }
     if (!silent) setLoadingData(true);
     try {
       if (authMode === 'cloud') {
         const snap = await SupabaseStateClient.fetchStateOperationsSnapshot(token);
+        setOnlineOnlyBlocked(false);
         setDistricts(snap.districts);
         setStateIncidents(snap.incidents);
         setStateOfficers(snap.officers);
@@ -95,15 +107,24 @@ export default function StateAdminPortal() {
         return;
       }
 
-      const [overviewRes, healthRes] = await Promise.all([
+      const [overviewRes, healthRes, facSummaryRes, credsRes] = await Promise.all([
         fetch(`${getBackendUrl()}/api/state/overview`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        fetch(`${getBackendUrl()}/health`).catch(() => null)
+        fetch(`${getBackendUrl()}/health`).catch(() => null),
+        fetch(`${getBackendUrl()}/api/facilities/district-summary`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => null),
+        fetch(`${getBackendUrl()}/api/credentials/directory`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => null)
       ]);
 
       if (!overviewRes.ok) {
         const errData = await overviewRes.json().catch(() => ({}));
+        if (overviewRes.status === 503 || errData.onlineOnly) {
+          setOnlineOnlyBlocked(true);
+        }
         const errText = errData.error || `State overview failed (HTTP ${overviewRes.status}).`;
         setFetchError(errText);
         setInfraHealth(prev => ({
@@ -117,8 +138,15 @@ export default function StateAdminPortal() {
         return;
       }
 
+      setOnlineOnlyBlocked(false);
       const data = await overviewRes.json();
       const healthBody = healthRes && healthRes.ok ? await healthRes.json().catch(() => null) : null;
+      if (facSummaryRes && facSummaryRes.ok) {
+        setDistrictFacilityRows(await facSummaryRes.json());
+      }
+      if (credsRes && credsRes.ok) {
+        setCredentialsDir(await credsRes.json());
+      }
 
       const list: DistrictSummary[] = data.districts || [];
       setDistricts(list);
@@ -158,7 +186,7 @@ export default function StateAdminPortal() {
     } finally {
       if (!silent) setLoadingData(false);
     }
-  }, [token, authMode, logout, router]);
+  }, [token, authMode, isOnline, logout, router]);
 
   // Initial load + periodic safety refresh
   useEffect(() => {
@@ -199,6 +227,7 @@ export default function StateAdminPortal() {
 
     const unsubs = [
       clientEventBus.subscribe('sos:received', scheduleSilentRefresh),
+      clientEventBus.subscribe('sos:escalated', scheduleSilentRefresh),
       clientEventBus.subscribe('incident:updated', scheduleSilentRefresh),
       clientEventBus.subscribe('officer:status_changed', scheduleSilentRefresh),
       clientEventBus.subscribe('officer:telemetry', scheduleSilentRefresh),
@@ -300,6 +329,83 @@ export default function StateAdminPortal() {
     [districts, router]
   );
 
+  const handleResolveSosStatus = useCallback(
+    async (incidentId: string, status: 'Resolved' | 'Closed', reason: 'false_alarm' | 'assisted') => {
+      if (!token) return;
+      try {
+        if (authMode === 'cloud') {
+          await SupabaseStateClient.updateIncidentStatus(token, incidentId, status, reason);
+        } else {
+          const res = await fetch(`${getBackendUrl()}/api/incidents/${encodeURIComponent(incidentId)}/status`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ status, reason })
+          });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+        }
+        setFeedback({
+          type: 'ok',
+          text:
+            reason === 'false_alarm'
+              ? `Incident ${incidentId.slice(0, 8)} marked Closed (false_alarm recorded in timeline).`
+              : `Incident ${incidentId.slice(0, 8)} marked Resolved (Assisted).`
+        });
+        await fetchOverview(true);
+      } catch (err: unknown) {
+        setFeedback({
+          type: 'err',
+          text: getErrMsg(err, 'Failed to update SOS verification status.')
+        });
+      }
+    },
+    [token, authMode, fetchOverview]
+  );
+
+  const handleRouteSosDistrict = useCallback(
+    async (incidentId: string, districtId: string) => {
+      if (!token) return;
+      try {
+        if (authMode === 'cloud') {
+          await SupabaseStateClient.routeIncidentToDistrict(token, incidentId, districtId);
+        } else {
+          const res = await fetch(
+            `${getBackendUrl()}/api/incidents/${encodeURIComponent(incidentId)}/route-district`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+              },
+              body: JSON.stringify({ districtId })
+            }
+          );
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+        }
+        const targetDistName = districts.find(d => d.id === districtId)?.name || districtId;
+        setFeedback({
+          type: 'ok',
+          text: `Routed SOS alert ${incidentId.slice(0, 8)} to ${targetDistName} Command Center.`
+        });
+        await fetchOverview(true);
+      } catch (err: unknown) {
+        setFeedback({
+          type: 'err',
+          text: getErrMsg(err, 'Failed to route SOS to district.')
+        });
+      }
+    },
+    [token, authMode, districts, fetchOverview]
+  );
+
   // Derived real metrics (calculated from actual operational records)
   const totalOfficers = useMemo(
     () => districts.reduce((sum, d) => sum + d.totalOfficers, 0),
@@ -345,6 +451,50 @@ export default function StateAdminPortal() {
       <div className="flex-1 flex flex-col items-center justify-center bg-[#F4F7FB] font-sans text-xs uppercase tracking-widest text-slate-500 min-h-screen">
         <RefreshCw className="w-6 h-6 animate-spin text-[#0E5AD6] mb-2" />
         <span>Verifying State Command Authority...</span>
+      </div>
+    );
+  }
+
+  if (!isOnline || onlineOnlyBlocked) {
+    return (
+      <div className="min-h-screen bg-[#F4F7FB] flex items-center justify-center p-4">
+        <div className="max-w-lg w-full bg-white border border-red-200 rounded-2xl p-6 shadow-xl text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center mx-auto">
+            <WifiOff className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-black uppercase">
+              ONLINE-ONLY CONNECTIVITY REQUIRED
+            </span>
+            <h1 className="text-lg font-black text-[#0B1C3D]">
+              State Command HQ &amp; District-to-State Link Offline
+            </h1>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              District-to-State connectivity and the State Admin Portal operate <strong>online-only</strong> and require an active internet link to State Cloud.
+              Police Dashboards (<strong>District Command, Police Station Portal, and Field Officer</strong>) remain 100% operational offline inside each district.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => void fetchOverview(false)}
+              className="px-4 py-2 rounded-xl bg-[#0B1C3D] hover:bg-[#1557A6] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry Online Link</span>
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                router.push('/login');
+              }}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0B1C3D] text-xs font-bold cursor-pointer"
+            >
+              Switch to Offline Police Login
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -720,6 +870,7 @@ export default function StateAdminPortal() {
             </span>
             {[
               { id: 'overview' as const, label: 'District Operations Hub', icon: Building2 },
+              { id: 'facilities' as const, label: '28-District Forces & Facilities', icon: ShieldAlert },
               { id: 'map3d' as const, label: '3D Map (Andhra Pradesh)', icon: Globe2 },
               { id: 'provision' as const, label: 'Create & Assign Districts', icon: Plus },
               { id: 'map' as const, label: 'Statewide 2D Radar', icon: MapIcon }
@@ -914,6 +1065,18 @@ export default function StateAdminPortal() {
           {/* OVERVIEW TAB: DISTRICT CARDS + LOWER OPERATIONAL INTELLIGENCE WORKSPACE */}
           {activeTab === 'overview' && (
             <div className="space-y-5">
+              <SafeWalkSosMonitorCard
+                incidents={stateIncidents}
+                districts={districts}
+                officers={stateOfficers}
+                credentials={credentialsDir}
+                selectedIncidentId={selectedStateIncidentId}
+                onLocateIncident={inc => setSelectedStateIncidentId(inc.id)}
+                onResolveStatus={handleResolveSosStatus}
+                onRouteToDistrict={handleRouteSosDistrict}
+                onKeepTrackingOrDispatch={openIncidentInCommand}
+              />
+
               {/* Active KPI Filter Chip */}
               {kpiFilter !== 'all' && (
                 <div className="flex items-center justify-between bg-white border border-[#BFD8F8] rounded-xl px-4 py-2 text-xs">
@@ -1106,6 +1269,18 @@ export default function StateAdminPortal() {
                           </div>
                         )}
 
+                        {(() => {
+                          const distCred = credentialsDir?.districtDispatchers?.find(d => d.districtId === dist.id);
+                          const badge = distCred?.badgeNumber || `dist_${dist.code.toLowerCase()}`;
+                          const pin = distCred?.defaultPin || credentialsDir?.defaultPin || 'police';
+                          return (
+                            <div className="text-[10px] font-mono bg-slate-900 text-slate-100 px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2">
+                              <span className="truncate">Login: <strong className="text-sky-300">{badge}</strong></span>
+                              <span className="shrink-0">PIN: <strong className="text-emerald-300">{pin}</strong></span>
+                            </div>
+                          );
+                        })()}
+
                         {/* Card Actions */}
                         <div className="flex items-center gap-2 pt-1">
                           <button
@@ -1177,6 +1352,20 @@ export default function StateAdminPortal() {
                       districts={filteredDistricts}
                       incidents={stateIncidents.filter(i => i.status !== 'Closed' && i.status !== 'Resolved')}
                       officers={stateOfficers}
+                      selectedIncidentId={selectedStateIncidentId}
+                      navigationTarget={(() => {
+                        const targetInc =
+                          stateIncidents.find(i => i.id === selectedStateIncidentId) ||
+                          stateIncidents.find(i => i.status !== 'Closed' && i.status !== 'Resolved' && i.assigneeId) ||
+                          null;
+                        const distObj = targetInc ? districts.find(d => d.id === targetInc.districtId) : null;
+                        return buildIncidentNavigationTarget(
+                          targetInc,
+                          stateOfficers,
+                          [],
+                          distObj ? { lat: distObj.centerLat, lng: distObj.centerLng, label: `${distObj.name} Command` } : null
+                        );
+                      })()}
                       strictRealCoordinates
                       showApDistrictGeoJson
                       defaultBasemap="satellite"
@@ -1228,6 +1417,111 @@ export default function StateAdminPortal() {
                     authMode={authMode}
                   />
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* 28-DISTRICT POLICE STATIONS & FORCE / FACILITIES MATRIX */}
+          {activeTab === 'facilities' && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold text-[#0B1C3D] uppercase tracking-tight">
+                    28 Districts — Police Stations, CRPF, Rescue &amp; Medical Availability
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Real counts from offline-ready APSAC police station directory (1,088 stations) and synced district facility reports.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void fetchOverview(false)}
+                  className="px-3 py-1.5 rounded-xl bg-[#EEF4FD] text-[#0E5AD6] text-xs font-bold cursor-pointer"
+                >
+                  Refresh Matrix
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[10px] font-black uppercase text-slate-500 bg-slate-50">
+                      <th className="py-2.5 px-3">District</th>
+                      <th className="py-2.5 px-3">State Link</th>
+                      <th className="py-2.5 px-3 text-right">Police Stations</th>
+                      <th className="py-2.5 px-3 text-right">Officers (Live/Total)</th>
+                      <th className="py-2.5 px-3 text-right">CRPF Units / Staff</th>
+                      <th className="py-2.5 px-3 text-right">Rescue Units / Staff</th>
+                      <th className="py-2.5 px-3 text-right">Medical (Beds Avail)</th>
+                      <th className="py-2.5 px-3 text-right">Open Portals</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(districtFacilityRows.length > 0
+                      ? districtFacilityRows
+                      : districts.map(d => ({
+                          districtId: d.id,
+                          districtCode: d.code,
+                          districtName: d.name,
+                          districtStatus: d.status,
+                          policeStations: 0,
+                          totalOfficers: d.totalOfficers,
+                          onlineOfficers: d.onlineOfficers,
+                          policeFacilities: 0,
+                          policePersonnel: 0,
+                          crpfUnits: 0,
+                          crpfAvailable: 0,
+                          crpfPersonnel: 0,
+                          rescueUnits: 0,
+                          rescueAvailable: 0,
+                          rescuePersonnel: 0,
+                          medicalHospitals: 0,
+                          medicalBedsAvailable: 0,
+                          medicalBedsTotal: 0
+                        }))
+                    ).map(row => (
+                      <tr key={row.districtId} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3 font-bold text-[#0B1C3D]">
+                          {row.districtName} <span className="text-slate-400 font-mono">({row.districtCode})</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              row.districtStatus === 'online'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-amber-50 text-amber-700'
+                            }`}
+                          >
+                            {row.districtStatus}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-700">{row.policeStations}</td>
+                        <td className="py-2.5 px-3 text-right font-mono">{row.onlineOfficers}/{row.totalOfficers}</td>
+                        <td className="py-2.5 px-3 text-right font-mono">{row.crpfUnits} ({row.crpfPersonnel})</td>
+                        <td className="py-2.5 px-3 text-right font-mono">{row.rescueUnits} ({row.rescuePersonnel})</td>
+                        <td className="py-2.5 px-3 text-right font-mono">
+                          {row.medicalHospitals} ({row.medicalBedsAvailable}/{row.medicalBedsTotal})
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/command?districtId=${encodeURIComponent(row.districtId)}`)}
+                            className="px-2 py-1 rounded-lg bg-[#0E5AD6] text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            District
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/station?districtId=${encodeURIComponent(row.districtId)}`)}
+                            className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[#0B1C3D] text-[10px] font-bold cursor-pointer"
+                          >
+                            Stations
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -1307,6 +1601,20 @@ export default function StateAdminPortal() {
                 districts={districts}
                 incidents={stateIncidents.filter(i => i.status !== 'Closed' && i.status !== 'Resolved')}
                 officers={stateOfficers}
+                selectedIncidentId={selectedStateIncidentId}
+                navigationTarget={(() => {
+                  const targetInc =
+                    stateIncidents.find(i => i.id === selectedStateIncidentId) ||
+                    stateIncidents.find(i => i.status !== 'Closed' && i.status !== 'Resolved' && i.assigneeId) ||
+                    null;
+                  const distObj = targetInc ? districts.find(d => d.id === targetInc.districtId) : null;
+                  return buildIncidentNavigationTarget(
+                    targetInc,
+                    stateOfficers,
+                    [],
+                    distObj ? { lat: distObj.centerLat, lng: distObj.centerLng, label: `${distObj.name} Command` } : null
+                  );
+                })()}
                 strictRealCoordinates
                 showApDistrictGeoJson
                 defaultBasemap="satellite"

@@ -15,13 +15,16 @@ import {
   Radio, ShieldAlert, MessageSquare, Camera, LogOut, 
   MapPin, Battery, Server, User as UserIcon, Users, RefreshCw,
   Activity, Shield, Wifi, Send, CheckCheck, ChevronRight, AlertTriangle,
-  Compass, HardDrive, Cpu, RadioTower, Map as MapIcon, Sliders, Settings
+  Compass, HardDrive, Cpu, RadioTower, Map as MapIcon, Sliders, Settings,
+  Navigation, PhoneCall, Siren, CheckCircle2
 } from 'lucide-react';
-import { OfficerStatus, Message, Evidence, User, Incident } from '../../types';
+import { OfficerStatus, Message, Evidence, User, Incident, PoliceStation } from '../../types';
+import { extractReporterPhone, extractSosBreadcrumbs } from '../../utils/sosTrailUtils';
+import { computeNavigationVector } from '../../utils/offlineMapUtils';
 
 export default function OfficerDashboard() {
   const router = useRouter();
-  const { user, logout, token, isAuthenticated, isLoading, updateUserStatus, updateUserBattery } = useAuth();
+  const { user, logout, token, isAuthenticated, isLoading, isForcedOffline, updateUserStatus, updateUserBattery } = useAuth();
   const { isOnline, queueSize, triggerLocalSOS, currentLocation } = useApp();
   
   const [activeTab, setActiveTab] = useState<'home' | 'map' | 'ptt' | 'messages' | 'evidence'>('home');
@@ -37,9 +40,21 @@ export default function OfficerDashboard() {
   const isRecordingRequestedRef = useRef<boolean>(false);
   const pttStreamRef = useRef<MediaStream | null>(null);
 
-  // Operational personnel and incidents list
+  // Operational personnel, police stations, and incidents list
   const [peers, setPeers] = useState<User[]>([]);
-  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [policeStations, setPoliceStations] = useState<PoliceStation[]>([]);
+  const [incidents, setIncidents] = useState<Incident[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const cached = localStorage.getItem('hero_officer_cached_incidents');
+      return cached ? (JSON.parse(cached) as Incident[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeNavIncidentId, setActiveNavIncidentId] = useState<string | null>(null);
+  const [missionBusyId, setMissionBusyId] = useState<string | null>(null);
+  const [simulatedNavPos, setSimulatedNavPos] = useState<{ lat: number; lng: number; heading: number } | null>(null);
 
   // Chat State
   const [chatMessage, setChatMessage] = useState<string>('');
@@ -120,9 +135,9 @@ export default function OfficerDashboard() {
     return 'http://localhost:5001';
   };
 
-  // Fetch operational telemetry from API if online
+  // Fetch operational telemetry from local/LAN Police Node (works offline without internet unless blackout simulated)
   const fetchTelemetry = async () => {
-    if (!token || !isOnline) return;
+    if (!token || isForcedOffline) return;
     try {
       const peersRes = await fetch(`${getBackendUrl()}/api/officers`, {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -138,19 +153,44 @@ export default function OfficerDashboard() {
       if (incRes.ok) {
         const data = await incRes.json();
         setIncidents(data);
+        try {
+          localStorage.setItem('hero_officer_cached_incidents', JSON.stringify(data));
+        } catch {}
+      }
+
+      const [stRes, msgRes] = await Promise.all([
+        fetch(`${getBackendUrl()}/api/police-stations`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }),
+        fetch(`${getBackendUrl()}/api/messages`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+      ]);
+      if (stRes.ok) {
+        setPoliceStations(await stRes.json());
+      }
+      if (msgRes.ok) {
+        const serverMsgs: Message[] = await msgRes.json();
+        if (serverMsgs.length > 0) {
+          setChatMessages(prev => {
+            const byId = new Map(prev.map(m => [m.id, m]));
+            for (const m of serverMsgs) byId.set(m.id, m);
+            return Array.from(byId.values()).sort((a, b) => a.timestamp - b.timestamp);
+          });
+        }
       }
     } catch (err) {
-      console.warn('Could not pull online telemetry logs, continuing offline mode', err);
+      console.warn('Local Police Node temporarily unreachable, continuing with cached offline queue', err);
     }
   };
 
   useEffect(() => {
     fetchTelemetry();
-    if (isOnline) {
+    if (!isForcedOffline) {
       const pollTimer = setInterval(fetchTelemetry, 10000);
       return () => clearInterval(pollTimer);
     }
-  }, [token, isOnline]);
+  }, [token, isForcedOffline]);
 
   // Sync state & messages list on startup
   useEffect(() => {
@@ -224,12 +264,16 @@ export default function OfficerDashboard() {
       }
     };
     const unsubStatus = clientEventBus.subscribe('officer:status_change', handleStatusChange);
+    const unsubInc = clientEventBus.subscribe('incident:updated', () => {
+      void fetchTelemetry();
+    });
 
     return () => {
       unsubMsg();
       unsubAck();
       unsubVoice();
       unsubStatus();
+      unsubInc();
     };
   }, [user]);
 
@@ -395,10 +439,14 @@ export default function OfficerDashboard() {
     try {
       const isBroadcast = selectedRecipient === 'all';
       const isTeam = selectedRecipient === 'team';
+      const isStation = selectedRecipient.startsWith('station:');
+      const targetStationId = isStation ? selectedRecipient.slice('station:'.length) : null;
+
       const sent = await clientCommunicationEngine.sendMessage({
         senderId: user.id,
-        recipientId: !isBroadcast && !isTeam ? selectedRecipient : null,
+        recipientId: !isBroadcast && !isTeam && !isStation ? selectedRecipient : null,
         teamId: isTeam ? (user.teamId || 't1') : null,
+        policeStationId: targetStationId,
         body: chatMessage,
         isBroadcast
       });
@@ -648,7 +696,7 @@ export default function OfficerDashboard() {
               Officer {user.name.split(' ')[1] || user.name}
             </h1>
             <span className="text-[9px] text-slate-400 font-mono mt-1.5 block uppercase tracking-wider font-extrabold">
-              Badge: {user.badgeNumber} • {user.districtName || 'District Hub'} ({user.teamId || 'HQ'})
+              Badge: {user.badgeNumber} • {user.policeStationName ? `${user.policeStationName} PS` : user.districtName || 'District Hub'} ({user.teamId || 'HQ'})
             </span>
           </div>
         </div>
@@ -763,6 +811,164 @@ export default function OfficerDashboard() {
         {/* TAB 1: OPERATIONAL TELEMETRY FEED */}
         {activeTab === 'home' && (
           <div className="space-y-6 animate-fadeIn">
+
+            {/* ASSIGNED RESCUE SOS MISSIONS (From District Command) */}
+            {(() => {
+              const rescueMissions = incidents.filter(inc => {
+                if (inc.status === 'Closed' || inc.status === 'Resolved') return false;
+                if (inc.assigneeId && user && inc.assigneeId === user.id) return true;
+                if (inc.assignedTeamId && user?.teamId && inc.assignedTeamId === user.teamId) return true;
+                return inc.priority === 'P1' && inc.status === 'Dispatched';
+              });
+
+              if (rescueMissions.length === 0) return null;
+
+              const handleRescueStage = async (
+                incidentId: string,
+                stage: 'accepted' | 'en_route' | 'reached' | 'rescued'
+              ) => {
+                if (!token) return;
+                setMissionBusyId(incidentId);
+                try {
+                  const res = await fetch(
+                    `${getBackendUrl()}/api/incidents/${encodeURIComponent(incidentId)}/officer-progress`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                      },
+                      body: JSON.stringify({ stage })
+                    }
+                  );
+                  if (res.ok) {
+                    if (stage === 'rescued') setOfficerStatus('Available');
+                    else setOfficerStatus('Busy');
+                    await fetchTelemetry();
+                  }
+                } finally {
+                  setMissionBusyId(null);
+                }
+              };
+
+              return (
+                <div className="bg-white border-2 border-red-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-black uppercase tracking-wider text-red-700 flex items-center gap-2">
+                      <Siren className="w-4 h-4 animate-pulse" />
+                      Assigned SOS Rescue Missions ({rescueMissions.length})
+                    </h2>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                      OFFLINE DIRECTIONS READY
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {rescueMissions.map(inc => {
+                      const crumbs = extractSosBreadcrumbs(inc);
+                      const latest = crumbs[crumbs.length - 1];
+                      const targetLat = latest?.lat ?? inc.locationLat;
+                      const targetLng = latest?.lng ?? inc.locationLng;
+                      const phone = extractReporterPhone(inc);
+                      const assignedStation = policeStations.find(s => s.id === user?.policeStationId);
+                      const originPos = simulatedNavPos || currentLocation || (assignedStation ? { lat: assignedStation.lat, lng: assignedStation.lng } : null);
+                      const vec =
+                        targetLat != null && targetLng != null && originPos
+                          ? computeNavigationVector(originPos.lat, originPos.lng, targetLat, targetLng)
+                          : null;
+                      const isBusy = missionBusyId === inc.id;
+
+                      return (
+                        <div key={inc.id} className="rounded-2xl border border-red-200 bg-red-50/30 p-3.5 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="text-xs font-black text-slate-900">{inc.title}</span>
+                              <p className="text-[11px] font-mono text-slate-600">
+                                Victim GPS:{' '}
+                                {targetLat != null && targetLng != null
+                                  ? `${targetLat.toFixed(5)}, ${targetLng.toFixed(5)}`
+                                  : 'Pending'}
+                                {vec && ` · ${vec.distanceLabel} ${vec.compass} (~${vec.etaMinutes}m)`}
+                              </p>
+                              <p className="text-[10px] font-mono text-slate-500">
+                                Station: <strong>{inc.policeStationName || user?.policeStationName || 'Assigned PS'}</strong> · Officer ID: <strong>{user?.badgeNumber}</strong>
+                              </p>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black uppercase">
+                              {inc.status}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            {targetLat != null && targetLng != null && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={async () => {
+                                  setActiveNavIncidentId(inc.id);
+                                  await handleRescueStage(inc.id, 'en_route');
+                                  setActiveTab('map');
+                                }}
+                                className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer shadow-xs"
+                              >
+                                <Navigation className="w-3.5 h-3.5" />
+                                Start Navigation
+                              </button>
+                            )}
+                            {targetLat != null && targetLng != null && (
+                              <a
+                                href={`geo:${targetLat},${targetLng}?q=${targetLat},${targetLng}(${encodeURIComponent(inc.title)})`}
+                                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"
+                              >
+                                <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                                Phone Maps GPS
+                              </a>
+                            )}
+                            {phone && (
+                              <a
+                                href={`tel:${phone}`}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
+                              >
+                                <PhoneCall className="w-3.5 h-3.5" />
+                                Call ({phone})
+                              </a>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-red-100">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRescueStage(inc.id, 'en_route')}
+                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-[10px] font-bold cursor-pointer"
+                            >
+                              En Route
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRescueStage(inc.id, 'reached')}
+                              className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[10px] font-bold cursor-pointer"
+                            >
+                              Reached Scene
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleRescueStage(inc.id, 'rescued')}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              Rescued &amp; Safe
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* TACTICAL PANIC ALARM TAP BUTTON — TOP PRIORITY */}
               <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm flex flex-col items-center justify-center text-center space-y-4 min-h-[260px] relative overflow-hidden">
@@ -911,16 +1117,112 @@ export default function OfficerDashboard() {
           </div>
         )}
 
-        {/* TAB 2: TACTICAL VECTOR MAP */}
-        {activeTab === 'map' && (
-          <div className="h-[520px] animate-fadeIn">
-            <TacticalMap 
-              officers={[user, ...peers]}
-              incidents={incidents}
-              currentOfficerLocation={currentLocation}
-            />
-          </div>
-        )}
+        {/* TAB 2: TACTICAL VECTOR MAP (With Offline Tile Cache + Rescue Directions) */}
+        {activeTab === 'map' && (() => {
+          const targetInc =
+            incidents.find(i => i.id === activeNavIncidentId) ||
+            incidents.find(
+              i =>
+                i.status !== 'Closed' &&
+                i.status !== 'Resolved' &&
+                ((user && i.assigneeId === user.id) || (i.priority === 'P1' && i.status === 'Dispatched'))
+            ) ||
+            null;
+
+          const assignedStation = policeStations.find(s => s.id === user?.policeStationId);
+          const effectiveOfficerPos =
+            simulatedNavPos ||
+            currentLocation ||
+            (user?.location
+              ? { lat: user.location.latitude, lng: user.location.longitude, heading: user.location.heading || 0 }
+              : assignedStation
+                ? { lat: assignedStation.lat, lng: assignedStation.lng, heading: 0 }
+                : { lat: 17.08799, lng: 82.06686, heading: 0 });
+
+          const targetCoords = targetInc
+            ? (() => {
+                const c = extractSosBreadcrumbs(targetInc);
+                const last = c[c.length - 1];
+                const lat = last?.lat ?? targetInc.locationLat;
+                const lng = last?.lng ?? targetInc.locationLng;
+                if (lat == null || lng == null) return null;
+                return {
+                  id: targetInc.id,
+                  lat,
+                  lng,
+                  label: targetInc.title,
+                  phone: extractReporterPhone(targetInc),
+                  originLat: effectiveOfficerPos.lat,
+                  originLng: effectiveOfficerPos.lng,
+                  originLabel: `${user.name} (${user.badgeNumber})`
+                };
+              })()
+            : null;
+
+          const handleStepAlongRoute = async () => {
+            if (!targetCoords || !token) return;
+            const nextLat = effectiveOfficerPos.lat + (targetCoords.lat - effectiveOfficerPos.lat) * 0.35;
+            const nextLng = effectiveOfficerPos.lng + (targetCoords.lng - effectiveOfficerPos.lng) * 0.35;
+            const moved = { lat: nextLat, lng: nextLng, heading: 0 };
+            setSimulatedNavPos(moved);
+            setOfficerStatus('Busy');
+            try {
+              await fetch(`${getBackendUrl()}/api/devices/sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                  lat: nextLat,
+                  lng: nextLng,
+                  heading: 0,
+                  speed: 35,
+                  accuracy: 5,
+                  battery: localBattery,
+                  status: 'Busy'
+                })
+              });
+              await fetchTelemetry();
+            } catch {}
+          };
+
+          return (
+            <div className="space-y-3 animate-fadeIn">
+              {targetCoords && (
+                <div className="bg-slate-900 text-white rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-black uppercase text-sky-400">
+                      Mapped Patrol Navigation • {user.badgeNumber} → {targetCoords.label}
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-200 truncate">
+                      From: {effectiveOfficerPos.lat.toFixed(5)}, {effectiveOfficerPos.lng.toFixed(5)} → To: {targetCoords.lat.toFixed(5)}, {targetCoords.lng.toFixed(5)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleStepAlongRoute()}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[10px] uppercase cursor-pointer"
+                    >
+                      Move Patrol Toward SOS
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="h-[520px]">
+                <TacticalMap
+                  officers={[user, ...peers]}
+                  incidents={incidents}
+                  policeStations={policeStations}
+                  currentOfficerLocation={effectiveOfficerPos}
+                  selectedIncidentId={targetInc?.id || null}
+                  onSelectIncident={id => setActiveNavIncidentId(id)}
+                  showOfflineDownload={true}
+                  navigationTarget={targetCoords}
+                  isExpandable={true}
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {/* TAB 3: PTT RADIO COMMS */}
         {activeTab === 'ptt' && (
@@ -1025,6 +1327,12 @@ export default function OfficerDashboard() {
                         ? 'bg-gradient-to-br from-sky-500 to-sky-600 text-white rounded-tr-sm' 
                         : 'bg-slate-100 border border-slate-150 text-slate-700 rounded-tl-sm'
                     }`}>
+                      {(msg.senderName || msg.policeStationName) && (
+                        <div className={`text-[9px] font-black uppercase mb-1 ${isMe ? 'text-sky-100' : 'text-[#1557A6]'}`}>
+                          {msg.senderName || (isMe ? user.name : msg.senderId)}
+                          {msg.policeStationName ? ` → ${msg.policeStationName} PS` : ''}
+                        </div>
+                      )}
                       <p className="font-medium">{msg.body}</p>
                     </div>
                     <div className="flex items-center gap-1.5 text-[8px] text-slate-400 mt-1.5 select-none font-bold font-mono">
@@ -1046,9 +1354,22 @@ export default function OfficerDashboard() {
                 onChange={(e) => setSelectedRecipient(e.target.value)}
                 className="bg-slate-700 border border-slate-600 text-white rounded-xl px-3 py-2 text-xs focus:outline-none w-full"
               >
+                {user.policeStationId && (
+                  <option value={`station:${user.policeStationId}`}>
+                    My Police Station: {user.policeStationName || user.policeStationId} PS
+                  </option>
+                )}
                 <option value="all">Broadcast: All District Units</option>
                 <option value="team">Team Channel ({user.teamId || 't1'})</option>
                 <option value="hq">Direct: District Headquarters</option>
+                {policeStations
+                  .filter(st => st.id !== user.policeStationId)
+                  .slice(0, 60)
+                  .map(st => (
+                    <option key={st.id} value={`station:${st.id}`}>
+                      Police Station: {st.name} PS ({st.circleName || 'Circle'})
+                    </option>
+                  ))}
                 {peers.map(peer => (
                   <option key={peer.id} value={peer.id}>Direct: Officer {peer.name}</option>
                 ))}

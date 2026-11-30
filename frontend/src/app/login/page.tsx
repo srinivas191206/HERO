@@ -2,8 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../../context/AuthContext';
 import { SupabaseStateClient } from '../../services/cloud/SupabaseStateClient';
+import HeroSmsGateway from '../../plugins/HeroSmsGatewayPlugin';
+import { AP_DISTRICTS } from '../../utils/apDistricts';
 import {
   ArrowRight,
   Check,
@@ -60,10 +63,10 @@ const COPY: Record<
     secureAccess: 'Secure Access',
     authorizedOnly: 'Authorized Personnel Only',
     connectionMode: 'Connection Mode',
-    districtNode: 'District Node',
-    districtSub: 'Local (Offline) Network',
-    stateCloud: 'State Cloud',
-    stateSub: 'Online (Central) Access',
+    districtNode: 'Police Node (Offline)',
+    districtSub: 'District / Station / Officer LAN',
+    stateCloud: 'State Cloud (Online-Only)',
+    stateSub: 'Requires Internet to Sync State HQ',
     emailPlaceholderCloud: 'Official Email (e.g., name@ap.gov.in)',
     emailPlaceholderLocal: 'Badge ID or Email (e.g., p1 / admin)',
     passwordPlaceholder: 'Password',
@@ -126,6 +129,15 @@ export default function LoginPage() {
   const [connectionMode, setConnectionMode] = useState<'local' | 'cloud'>('local');
   const [cloudReady, setCloudReady] = useState<boolean>(false);
 
+  // Offline District / Police Station selector state
+  const [portalPresetType, setPortalPresetType] = useState<'manual' | 'district' | 'station'>('manual');
+  const [selectedDistrictCode, setSelectedDistrictCode] = useState<string>('ELR');
+  const [stationSearch, setStationSearch] = useState<string>('');
+  const [stationIndex, setStationIndex] = useState<
+    Array<{ id: string; name: string; districtId: string; districtCode: string; districtName: string; circleName: string; loginId: string }>
+  >([]);
+  const [selectedStationLoginId, setSelectedStationLoginId] = useState<string>('sho_elr');
+
   const t = COPY[language];
   const isDark = theme === 'dark';
 
@@ -155,6 +167,15 @@ export default function LoginPage() {
         setTheme(savedTheme);
       }
     }, 0);
+
+    // Load offline 1,088 AP Police Stations index for quick District/Station login
+    fetch('/gis-3d/data/ap_police_stations_index.json')
+      .then(r => (r.ok ? r.json() : []))
+      .then(list => {
+        if (Array.isArray(list)) setStationIndex(list);
+      })
+      .catch(() => {});
+
     return () => clearTimeout(initTimer);
   }, []);
 
@@ -209,6 +230,42 @@ export default function LoginPage() {
     setInfoNotice(null);
   };
 
+  const getDistrictLoginId = (code: string) => {
+    const c = code.toLowerCase();
+    // East Godavari uses RJY hub code in SQLite (d_rjy / dist_rjy)
+    if (c === 'egd') return 'dist_rjy';
+    return `dist_${c}`;
+  };
+
+  const applyDistrictSelection = (code: string) => {
+    setSelectedDistrictCode(code);
+    const loginId = getDistrictLoginId(code);
+    if (portalPresetType === 'district') {
+      setBadgeNumber(loginId);
+      setPin('police');
+    } else if (portalPresetType === 'station') {
+      const effectiveCode = code === 'EGD' ? 'RJY' : code;
+      const matches = stationIndex.filter(s => (s.districtCode || '').toUpperCase() === effectiveCode.toUpperCase());
+      if (matches.length > 0) {
+        setSelectedStationLoginId(matches[0].loginId);
+        setBadgeNumber(matches[0].loginId);
+        setPin('police');
+      }
+    }
+  };
+
+  const stationsForSelectedDistrict = stationIndex.filter(s => {
+    const effectiveCode = selectedDistrictCode === 'EGD' ? 'RJY' : selectedDistrictCode;
+    if ((s.districtCode || '').toUpperCase() !== effectiveCode.toUpperCase()) return false;
+    const q = stationSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      s.name.toLowerCase().includes(q) ||
+      (s.circleName || '').toLowerCase().includes(q) ||
+      s.loginId.toLowerCase().includes(q)
+    );
+  });
+
   const saveServerIp = () => {
     if (typeof window === 'undefined') return;
     const cleanIp = customIp.trim();
@@ -226,11 +283,29 @@ export default function LoginPage() {
 
   // Redirect if already authenticated
   useEffect(() => {
+    const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    if (isNativeAndroid) {
+      HeroSmsGateway.getAppProfile()
+        .then(profile => {
+          if (profile?.flavor === 'receiver') {
+            router.replace('/receiver');
+          } else if (isAuthenticated && user) {
+            router.replace('/officer');
+          }
+        })
+        .catch(() => {
+          if (isAuthenticated && user) router.replace('/officer');
+        });
+      return;
+    }
+
     if (isAuthenticated && user) {
       if (user.role === 'state_admin') {
         router.replace('/admin');
       } else if (user.role === 'dispatcher') {
         router.replace('/command');
+      } else if (user.role === 'station_commander') {
+        router.replace('/station');
       } else {
         router.replace('/officer');
       }
@@ -267,10 +342,21 @@ export default function LoginPage() {
       }
 
       const loggedInUser = await login(badgeNumber.trim(), pin);
+      const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+      if (isNativeAndroid) {
+        if (loggedInUser.role === 'state_admin' || loggedInUser.role === 'dispatcher') {
+          setInfoNotice('State Admin & Command Web Portals are browser-only. Opening Mobile Field Police Portal.');
+        }
+        router.push('/officer');
+        return;
+      }
+
       if (loggedInUser.role === 'state_admin') {
         router.push('/admin');
       } else if (loggedInUser.role === 'dispatcher') {
         router.push('/command');
+      } else if (loggedInUser.role === 'station_commander') {
+        router.push('/station');
       } else {
         router.push('/officer');
       }
@@ -315,6 +401,8 @@ export default function LoginPage() {
         router.push('/admin');
       } else if (loggedInUser.role === 'dispatcher') {
         router.push('/command');
+      } else if (loggedInUser.role === 'station_commander') {
+        router.push('/station');
       } else {
         router.push('/officer');
       }
@@ -659,6 +747,110 @@ export default function LoginPage() {
               </div>
             </div>
 
+            {/* Offline District & Police Station Quick Selector */}
+            {connectionMode === 'local' && (
+              <div
+                className={`p-3 rounded-xl border space-y-2.5 text-xs ${
+                  isDark ? 'bg-slate-900/60 border-slate-700 text-slate-200' : 'bg-[#F4F8FD] border-[#DCE3ED] text-[#0B2348]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">
+                    Offline Police Portal Selector
+                  </span>
+                  <div className="inline-flex rounded-lg border border-[#DCE3ED] bg-white p-0.5 text-[10px] font-bold">
+                    {([
+                      { id: 'manual', label: 'Officer ID' },
+                      { id: 'district', label: '28 Districts' },
+                      { id: 'station', label: '1,088 Stations' }
+                    ] as const).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setPortalPresetType(opt.id);
+                          if (opt.id === 'district') {
+                            setBadgeNumber(getDistrictLoginId(selectedDistrictCode));
+                            setPin('police');
+                          } else if (opt.id === 'station') {
+                            const eff = selectedDistrictCode === 'EGD' ? 'RJY' : selectedDistrictCode;
+                            const first = stationIndex.find(s => (s.districtCode || '').toUpperCase() === eff.toUpperCase());
+                            const idToUse = first?.loginId || selectedStationLoginId || 'sho_elr';
+                            setSelectedStationLoginId(idToUse);
+                            setBadgeNumber(idToUse);
+                            setPin('police');
+                          } else {
+                            setBadgeNumber('');
+                            setPin('');
+                          }
+                        }}
+                        className={`px-2 py-1 rounded-md cursor-pointer transition ${
+                          portalPresetType === opt.id
+                            ? 'bg-[#0B2348] text-white'
+                            : 'text-[#53627A] hover:text-[#0B2348]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {portalPresetType !== 'manual' && (
+                  <div className="space-y-2">
+                    <div>
+                      <label htmlFor="hero-login-district-select" className="text-[10px] font-bold uppercase opacity-75 block mb-1">
+                        Select Andhra Pradesh District (28)
+                      </label>
+                      <select
+                        id="hero-login-district-select"
+                        value={selectedDistrictCode}
+                        onChange={e => applyDistrictSelection(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-lg border border-[#DCE3ED] bg-white text-[#0B2348] text-xs font-bold focus:outline-none focus:border-[#1557A6]"
+                      >
+                        {AP_DISTRICTS.map(d => (
+                          <option key={d.code} value={d.code}>
+                            {d.district} ({d.code === 'EGD' ? 'RJY/EGD' : d.code}) — {getDistrictLoginId(d.code)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {portalPresetType === 'station' && (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          placeholder="Filter police station name or circle..."
+                          value={stationSearch}
+                          onChange={e => setStationSearch(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[#DCE3ED] bg-white text-[#0B2348] text-[11px]"
+                        />
+                        <select
+                          aria-label="Select Police Station"
+                          value={selectedStationLoginId}
+                          onChange={e => {
+                            setSelectedStationLoginId(e.target.value);
+                            setBadgeNumber(e.target.value);
+                            setPin('police');
+                          }}
+                          className="w-full px-2.5 py-2 rounded-lg border border-[#DCE3ED] bg-white text-[#0B2348] text-xs font-bold focus:outline-none focus:border-[#1557A6]"
+                        >
+                          {stationsForSelectedDistrict.map(st => (
+                            <option key={st.loginId} value={st.loginId}>
+                              {st.name} PS{st.circleName ? ` (${st.circleName})` : ''} — {st.loginId}
+                            </option>
+                          ))}
+                          {stationsForSelectedDistrict.length === 0 && (
+                            <option value="sho_elr">Loading stations... (sho_elr)</option>
+                          )}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Email / Badge Identifier Input */}
             <div>
               <label htmlFor="hero-login-identifier" className="sr-only">
@@ -862,19 +1054,50 @@ export default function LoginPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => loadPreset('state_admin', 'police')}
-                        className="py-1.5 px-2 rounded-lg border border-[#DCE3ED] bg-white hover:bg-[#EAF2FC] text-[#0B2348] text-[10px] font-bold uppercase cursor-pointer"
-                      >
-                        State Admin
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => loadPreset('admin', 'police')}
                         className="py-1.5 px-2 rounded-lg border border-[#DCE3ED] bg-white hover:bg-[#EAF2FC] text-[#0B2348] text-[10px] font-bold uppercase cursor-pointer"
                       >
-                        District HQ
+                        Eluru HQ (admin)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => loadPreset('sho_elr', 'police')}
+                        className="py-1.5 px-2 rounded-lg border border-[#DCE3ED] bg-white hover:bg-[#EAF2FC] text-[#0B2348] text-[10px] font-bold uppercase cursor-pointer"
+                      >
+                        Eluru Station
                       </button>
                     </div>
+                    <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 space-y-1.5">
+                      <span className="text-[9px] font-black uppercase text-amber-900 block">
+                        Aditya Hackathon Test Station (Kakinada)
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => loadPreset('dist_kkd', 'police')}
+                          className="py-1.5 px-1.5 rounded-md bg-white border border-amber-200 hover:bg-amber-100 text-[#0B2348] text-[9px] font-bold cursor-pointer"
+                        >
+                          KKD District
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadPreset('sho_aditya', 'police')}
+                          className="py-1.5 px-1.5 rounded-md bg-[#0B2348] text-white hover:bg-[#1557A6] text-[9px] font-bold cursor-pointer"
+                        >
+                          Aditya PS
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadPreset('aditya_p1', 'police')}
+                          className="py-1.5 px-1.5 rounded-md bg-white border border-amber-200 hover:bg-amber-100 text-[#0B2348] text-[9px] font-bold cursor-pointer"
+                        >
+                          Patrol p1
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-[#53627A] leading-tight">
+                      Police dashboards (District HQ, Station Portal, Officer) run 100% offline. State HQ access requires <strong>State Cloud (Online-Only)</strong>.
+                    </p>
 
                     <button
                       type="button"

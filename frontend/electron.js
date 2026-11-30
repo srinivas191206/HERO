@@ -14,9 +14,11 @@ const MIME_TYPES = {
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.geojson': 'application/geo+json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
@@ -166,7 +168,7 @@ async function createWindow() {
   const win = new BrowserWindow({
     width: 1320,
     height: 840,
-    title: 'HERO – Hybrid Emergency Response & Operations (District Node)',
+    title: 'HERO – Police Offline Operations & Dispatch Desktop (District & Station Node)',
     icon: path.join(__dirname, 'public/ap-police-logo.png'),
     webPreferences: {
       nodeIntegration: false,

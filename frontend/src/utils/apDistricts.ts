@@ -136,3 +136,30 @@ export function getTacticalFacilitiesForDistrict(
     { id: `${name}-eoc`, name: `${name} Collectorate & EOC Building`, kind: 'landmark', lat: lat + 0.0021, lng: lng + 0.0031, levels: 5, desc: 'District Collectorate Multi-Storey Command Complex' },
   ];
 }
+
+export function matchApDistrictByCoords(lat?: number | null, lng?: number | null): ApDistrictMeta | null {
+  if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null;
+  }
+
+  // Prefer districts whose bounding box contains (lat, lng), breaking ties by nearest center
+  const inside = AP_DISTRICTS.filter(
+    d => lat >= d.minLat && lat <= d.maxLat && lng >= d.minLng && lng <= d.maxLng
+  );
+  const pool = inside.length > 0 ? inside : AP_DISTRICTS;
+
+  let best = pool[0];
+  let bestScore = Number.POSITIVE_INFINITY;
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+
+  for (const d of pool) {
+    const dLat = d.centerLat - lat;
+    const dLng = (d.centerLng - lng) * cosLat;
+    const score = dLat * dLat + dLng * dLng;
+    if (score < bestScore) {
+      bestScore = score;
+      best = d;
+    }
+  }
+  return best || null;
+}

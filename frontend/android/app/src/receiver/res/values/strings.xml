@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HERO SOS Receiver</string>
+    <string name="title_activity_main">HERO SOS Receiver</string>
+    <string name="package_name">com.ap.police.receiver</string>
+    <string name="custom_url_scheme">com.ap.police.receiver</string>
+</resources>

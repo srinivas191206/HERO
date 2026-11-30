@@ -220,8 +220,13 @@ export class SocketTransportProvider implements ITransport {
       clientEventBus.publish('incident:warning_received', data);
     });
 
-    // Live incident status & assignment broadcasts (District Command + State Admins)
+    // Live incident status, escalation & assignment broadcasts (District Command + State Admins + Rescue)
     this.socket.on('incident:updated', (data: any) => {
+      clientEventBus.publish('incident:updated', data);
+    });
+
+    this.socket.on('sos:escalated', (data: any) => {
+      clientEventBus.publish('sos:escalated', data);
       clientEventBus.publish('incident:updated', data);
     });
   }

@@ -21,23 +21,25 @@ export class CommunicationEngine {
     return this.transport ? this.transport.isConnected() : false;
   }
 
-  // P4 / P5: Send Message (Private / Team)
+  // P4 / P5: Send Message (Private / Team / Police Station)
   async sendMessage(msgInput: {
     senderId: string;
     recipientId: string | null;
     teamId: string | null;
+    policeStationId?: string | null;
     body: string;
     isBroadcast: boolean;
   }): Promise<Message> {
     const id = safeRandomUUID();
     const timestamp = Date.now();
-    const priority = msgInput.isBroadcast ? 5 : (msgInput.teamId ? 5 : 4); // P5 for team/broadcast, P4 for private
+    const priority = msgInput.isBroadcast ? 5 : (msgInput.policeStationId ? 3 : msgInput.teamId ? 5 : 4); // P3 station, P4 private, P5 team/broadcast
 
     const message: Message = {
       id,
       senderId: msgInput.senderId,
       recipientId: msgInput.recipientId,
       teamId: msgInput.teamId,
+      policeStationId: msgInput.policeStationId || null,
       body: msgInput.body,
       priority,
       timestamp,

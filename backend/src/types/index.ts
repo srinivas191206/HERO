@@ -7,7 +7,54 @@ export type OfficerStatus =
   | 'Lost Connection' 
   | 'Offline';
 
-export type UserRole = 'officer' | 'dispatcher' | 'state_admin';
+export type UserRole = 'officer' | 'dispatcher' | 'station_commander' | 'state_admin';
+
+export interface PoliceStation {
+  id: string;
+  code: string;
+  name: string;
+  districtId: string;
+  divisionName?: string | null;
+  subdivisionName?: string | null;
+  circleName?: string | null;
+  mandalName?: string | null;
+  villageName?: string | null;
+  phoneNo?: string | null;
+  lat: number;
+  lng: number;
+  xmin?: number | null;
+  ymin?: number | null;
+  xmax?: number | null;
+  ymax?: number | null;
+  source: 'apsac' | 'district_created';
+  status: 'active' | 'offline' | 'standby';
+  createdBy?: string | null;
+  createdAt: number;
+}
+
+export type FacilityCategory = 'police' | 'crpf' | 'rescue' | 'medical';
+
+export interface Facility {
+  id: string;
+  districtId: string;
+  policeStationId?: string | null;
+  policeStationName?: string | null;
+  category: FacilityCategory;
+  subType: string;
+  name: string;
+  status: 'available' | 'partial' | 'busy' | 'offline';
+  totalCapacity: number;
+  availableCount: number;
+  personnelCount: number;
+  contactNo?: string | null;
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  source: string;
+  notes?: string | null;
+  updatedBy?: string | null;
+  updatedAt: number;
+}
 
 export interface District {
   id: string;
@@ -31,6 +78,7 @@ export interface User {
   battery: number;
   teamId: string | null;
   districtId: string;
+  policeStationId?: string | null;
   lastHeartbeat: number;
 }
 
@@ -41,6 +89,15 @@ export interface Team {
   color: string;
   districtId: string;
 }
+
+export type SosVerificationStatus =
+  | 'pending_call'
+  | 'calling'
+  | 'safe'
+  | 'escalated_state'
+  | 'assigned_district'
+  | 'dispatched_rescue'
+  | 'resolved';
 
 export interface Incident {
   id: string;
@@ -53,8 +110,15 @@ export interface Incident {
   reporterId: string;
   assigneeId: string | null;
   districtId: string;
+  policeStationId?: string | null;
+  policeStationName?: string | null;
   timestamp: number;
   timeline: string; // JSON string of transitions
+  pingCount?: number;
+  callAttempts?: number;
+  verificationStatus?: SosVerificationStatus;
+  escalatedAt?: number | null;
+  assignedTeamId?: string | null;
 }
 
 export interface Message {
@@ -63,6 +127,9 @@ export interface Message {
   recipientId: string | null;
   teamId: string | null;
   districtId: string;
+  policeStationId?: string | null;
+  policeStationName?: string | null;
+  senderName?: string | null;
   body: string;
   priority: number;
   timestamp: number;
@@ -121,7 +188,7 @@ export interface AuditLog {
 
 export interface CloudSyncQueueItem {
   id: string;
-  entityType: 'incident' | 'message' | 'evidence' | 'audit' | 'officer_telemetry' | 'team';
+  entityType: 'incident' | 'message' | 'evidence' | 'audit' | 'officer_telemetry' | 'team' | 'police_station' | 'facility';
   entityId: string;
   districtId: string;
   payload: string;

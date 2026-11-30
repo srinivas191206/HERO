@@ -8,7 +8,9 @@ import { HUDPanel } from '../../components/ui/HUDPanel';
 import { TacticalButton } from '../../components/ui/TacticalButton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { DisasterModeBanner } from '../../components/shared/DisasterModeBanner';
+import { SafeWalkSosMonitorCard } from '../../components/shared/SafeWalkSosMonitorCard';
 import { TacticalMap } from '../../components/shared/TacticalMap';
+import { buildIncidentNavigationTarget, CredentialsDirectoryPayload } from '../../utils/dispatchNavigation';
 import { Hero3DGisView, FlyTo3DTarget } from '../../components/shared/Hero3DGisView';
 import { getTacticalFacilitiesForDistrict, matchApDistrict } from '../../utils/apDistricts';
 import { clientEventBus } from '../../services/events/EventBus';
@@ -18,7 +20,8 @@ import {
   AlertTriangle, Navigation, Clock, ShieldCheck, HelpCircle, UserCheck, RefreshCw,
   Send, CheckCheck, BellOff, Camera, Wifi, PhoneCall, Siren, Bot, ChevronDown, List, MoreVertical, Trash2, Grid, Download, Laptop, Plus, UploadCloud, ArrowLeft, CheckCircle2, Globe2, Compass
 } from 'lucide-react';
-import { User, Incident, AuditLog, Message } from '../../types';
+import { User, Incident, AuditLog, Message, PoliceStation, Facility, FacilitiesSummary, FacilityCategory } from '../../types';
+import { FacilitiesAndStationsPanel } from '../../components/shared/FacilitiesAndStationsPanel';
 import { clientCommunicationEngine } from '../../services/communication/CommunicationEngine';
 import { SupabaseStateClient } from '../../services/cloud/SupabaseStateClient';
 
@@ -50,8 +53,17 @@ export default function CommandCenterDashboard() {
     pendingCount: number;
     lastSyncAt: number | null;
     cloudConfigured: boolean;
+    linkOnline?: boolean;
+    cloudReachable?: boolean;
     availableDistricts?: Array<{ id: string; code: string; name: string; status: string; center_lat?: number; center_lng?: number }>;
   } | null>(null);
+  const [policeStations, setPoliceStations] = useState<PoliceStation[]>([]);
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [facilitySummary, setFacilitySummary] = useState<FacilitiesSummary | null>(null);
+  const [credentialsDir, setCredentialsDir] = useState<CredentialsDirectoryPayload | null>(null);
+  const [selectedStationId, setSelectedStationId] = useState<string>('all');
+  const [transferStationId, setTransferStationId] = useState<string>('');
+  const [chatTargetStationId, setChatTargetStationId] = useState<string>('broadcast');
   const [lanIPs, setLanIPs] = useState<string[]>([]);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [showNewIncidentForm, setShowNewIncidentForm] = useState(false);
@@ -381,6 +393,29 @@ export default function CommandCenterDashboard() {
         setSyncStatus(await syncResponse.json());
       }
 
+      const [stationsRes, facRes, credsRes] = await Promise.all([
+        fetch(`${getBackendUrl()}/api/police-stations${districtQuery}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }),
+        fetch(`${getBackendUrl()}/api/facilities${districtQuery}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }),
+        fetch(`${getBackendUrl()}/api/credentials/directory${districtQuery}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => null)
+      ]);
+      if (stationsRes.ok) {
+        setPoliceStations(await stationsRes.json());
+      }
+      if (facRes.ok) {
+        const facData = await facRes.json();
+        setFacilities(facData.facilities || []);
+        setFacilitySummary(facData.summary || null);
+      }
+      if (credsRes && credsRes.ok) {
+        setCredentialsDir(await credsRes.json());
+      }
+
       const healthRes = await fetch(`${getBackendUrl()}/health`);
       if (healthRes.ok) {
         const healthData = await healthRes.json();
@@ -611,6 +646,69 @@ export default function CommandCenterDashboard() {
     );
   }
 
+  const handleCreateStation = async (input: {
+    name: string;
+    code?: string;
+    circleName?: string;
+    mandalName?: string;
+    phoneNo?: string;
+    lat?: number;
+    lng?: number;
+  }) => {
+    if (!token) return;
+    const res = await fetch(`${getBackendUrl()}/api/police-stations${districtQuery}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...input, districtId: activeDistrictId || user?.districtId })
+    });
+    if (res.ok) fetchOperationsData();
+  };
+
+  const handleCreateStationCommander = async (stationId: string) => {
+    if (!token) return null;
+    const res = await fetch(`${getBackendUrl()}/api/police-stations/${encodeURIComponent(stationId)}/commander`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({})
+    });
+    if (!res.ok) return null;
+    return res.json();
+  };
+
+  const handleCreateFacility = async (input: {
+    category: FacilityCategory;
+    subType: string;
+    name: string;
+    policeStationId?: string | null;
+    totalCapacity: number;
+    availableCount: number;
+    personnelCount: number;
+    contactNo?: string;
+    address?: string;
+    notes?: string;
+  }) => {
+    if (!token) return;
+    const res = await fetch(`${getBackendUrl()}/api/facilities${districtQuery}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...input, districtId: activeDistrictId || user?.districtId })
+    });
+    if (res.ok) fetchOperationsData();
+  };
+
+  const handleUpdateFacility = async (
+    facilityId: string,
+    patch: { status?: Facility['status']; availableCount?: number; totalCapacity?: number; personnelCount?: number }
+  ) => {
+    if (!token) return;
+    const res = await fetch(`${getBackendUrl()}/api/facilities/${encodeURIComponent(facilityId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch)
+    });
+    if (res.ok) fetchOperationsData();
+  };
+
   const handleTriggerCloudSync = async () => {
     if (!token) return;
     setSyncMessage('Syncing district queue to State Cloud...');
@@ -660,16 +758,25 @@ export default function CommandCenterDashboard() {
     }
   };
 
-  const handleUpdateIncidentStatus = async (incidentId: string, status: 'Resolved' | 'Closed') => {
+  const handleUpdateIncidentStatus = async (
+    incidentId: string,
+    status: 'Resolved' | 'Closed',
+    reason?: string
+  ) => {
     if (!token) return;
     try {
+      if (authMode === 'cloud') {
+        await SupabaseStateClient.updateIncidentStatus(token, incidentId, status, reason);
+        fetchOperationsData();
+        return;
+      }
       const res = await fetch(`${getBackendUrl()}/api/incidents/${incidentId}/status`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
       });
       if (res.ok) {
         fetchOperationsData();
@@ -823,7 +930,7 @@ export default function CommandCenterDashboard() {
     setActiveTab('gis3d');
   };
 
-  const handleDispatch = async (officerId: string, incidentId: string) => {
+  const handleDispatch = async (officerId: string, incidentId: string, teamId?: string | null) => {
     if (!token) return;
     setDispatchSuccess(null);
     try {
@@ -833,7 +940,7 @@ export default function CommandCenterDashboard() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ assigneeId: officerId })
+        body: JSON.stringify({ assigneeId: officerId, ...(teamId ? { teamId } : {}) })
       });
       if (res.ok) {
         setDispatchSuccess(`Officer dispatched successfully.`);
@@ -847,9 +954,53 @@ export default function CommandCenterDashboard() {
     }
   };
 
-  const handleBroadcast = async () => {
-    if (!chatMessage.trim()) return;
+  const handleTransferToStation = async (incidentId: string, policeStationId: string) => {
+    if (!token || !policeStationId) return;
     try {
+      const res = await fetch(`${getBackendUrl()}/api/incidents/${encodeURIComponent(incidentId)}/transfer-station`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          policeStationId,
+          note: 'Transferred from District Command Center for station-level response'
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDispatchSuccess(`Incident & comms transferred to ${data.station?.name || 'Police Station'} PS.`);
+        fetchOperationsData();
+        setTimeout(() => setDispatchSuccess(null), 4000);
+      } else {
+        setDispatchSuccess(data.error || 'Failed to transfer to Police Station.');
+      }
+    } catch (err) {
+      console.error('Transfer failed:', err);
+    }
+  };
+
+  const handleBroadcast = async () => {
+    if (!chatMessage.trim() || !user) return;
+    try {
+      if (chatTargetStationId !== 'broadcast' && token) {
+        const res = await fetch(`${getBackendUrl()}/api/messages${districtQuery}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            districtId: activeDistrictId || user.districtId,
+            policeStationId: chatTargetStationId,
+            body: chatMessage.trim(),
+            isBroadcast: false,
+            priority: 2
+          })
+        });
+        if (res.ok) {
+          const sentMsg = await res.json();
+          setChatMessages(prev => (prev.some(m => m.id === sentMsg.id) ? prev : [...prev, sentMsg]));
+          setChatMessage('');
+          return;
+        }
+      }
+
       const sent = await clientCommunicationEngine.sendMessage({
         senderId: user.id,
         recipientId: null,
@@ -1011,14 +1162,23 @@ export default function CommandCenterDashboard() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-slate-400 font-black uppercase text-[10px]">STATE SHARE-POINT QUEUE:</span>
+            <span className="text-slate-400 font-black uppercase text-[10px]">STATE LINK (ONLINE-ONLY):</span>
+            <span
+              className={`px-2 py-0.5 rounded-full font-black text-[10px] ${
+                syncStatus?.linkOnline && isOnline
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {syncStatus?.linkOnline && isOnline ? 'ONLINE' : 'OFFLINE'}
+            </span>
             <span className="bg-sky-100 text-sky-700 px-2.5 py-0.5 rounded-full font-black text-[10px]">
-              {(syncStatus?.pendingCount ?? 0) + queueSize} PENDING
+              {(syncStatus?.pendingCount ?? 0) + queueSize} QUEUED
             </span>
             <button
               onClick={handleTriggerCloudSync}
               className="px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[10px] font-black flex items-center gap-1 cursor-pointer"
-              title="Push offline SQLite records to State Supabase Cloud"
+              title="Push offline SQLite records to State Cloud (requires internet connectivity)"
             >
               <UploadCloud className="w-3 h-3" />
               SYNC TO STATE
@@ -1189,6 +1349,7 @@ export default function CommandCenterDashboard() {
             </span>
             {[
               { id: 'command', label: 'Tactical HUD', icon: Activity },
+              { id: 'stations', label: `Police Stations & Facilities (${policeStations.length})`, icon: ShieldCheck },
               { id: 'map', label: 'Command Radar Map', icon: MapIcon },
               { id: 'gis3d', label: '3D GIS Explorer', icon: Globe2 },
               { id: 'officers', label: 'Personnel Deployed', icon: Users },
@@ -1318,7 +1479,18 @@ export default function CommandCenterDashboard() {
           {/* TAB 1: QUICK TACTICAL HUD */}
           {activeTab === 'command' && (
             <div className="space-y-6">
-              
+              <SafeWalkSosMonitorCard
+                incidents={incidents}
+                stations={policeStations}
+                officers={officers}
+                credentials={credentialsDir}
+                selectedIncidentId={selectedIncident?.id}
+                onLocateIncident={inc => setSelectedIncident(inc)}
+                onResolveStatus={(id, st, reason) => handleUpdateIncidentStatus(id, st, reason)}
+                onKeepTrackingOrDispatch={inc => setSelectedIncident(inc)}
+                onQuickDispatchOfficer={(offId, incId, teamId) => handleDispatch(offId, incId, teamId)}
+              />
+
               {/* Map (2/3) + Operations Dispatch Assistant (1/3) */}
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                 
@@ -1342,11 +1514,25 @@ export default function CommandCenterDashboard() {
                     <TacticalMap 
                       officers={officers}
                       incidents={incidents}
+                      policeStations={policeStations}
+                      facilities={facilities}
+                      selectedStationId={selectedStationId === 'all' ? null : selectedStationId}
+                      onSelectStation={stId => setSelectedStationId(stId)}
+                      showPoliceStationBoundaries
+                      stationFilterDistrictId={activeDistrictId || user.districtId}
+                      showOfflineDownload
                       districtCenter={(() => {
                         const d = syncStatus?.availableDistricts?.find(x => x.id === (activeDistrictId || user.districtId));
                         return d?.center_lat != null && d?.center_lng != null ? { lat: d.center_lat, lng: d.center_lng } : null;
                       })()}
                       selectedIncidentId={selectedIncident?.id}
+                      navigationTarget={buildIncidentNavigationTarget(
+                        selectedIncident ||
+                          incidents.find(i => i.status !== 'Closed' && i.status !== 'Resolved' && i.assigneeId) ||
+                          null,
+                        officers,
+                        policeStations
+                      )}
                       onSelectIncident={handleSelectIncidentId}
                       onDispatchOfficer={handleDispatch}
                       onInspectIn3D={inspectTargetIn3D}
@@ -1378,9 +1564,42 @@ export default function CommandCenterDashboard() {
                           <p className="text-slate-500 text-[11px] leading-relaxed italic">"{selectedIncident.description}"</p>
                           <div className="flex justify-between text-[10px] text-slate-400 pt-1.5 border-t border-slate-200">
                             <span>Status: {selectedIncident.status}</span>
-                            <span>Reporter: {selectedIncident.reporterId}</span>
+                            <span>Station: {selectedIncident.policeStationName || 'Unassigned'}</span>
                           </div>
                         </div>
+
+                        {policeStations.length > 0 && (
+                          <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200 space-y-1.5">
+                            <label className="text-[9px] font-black uppercase text-sky-900 block">
+                              Transfer SOS &amp; Comms to Police Station
+                            </label>
+                            <div className="flex gap-1.5">
+                              <select
+                                value={transferStationId || selectedIncident.policeStationId || policeStations[0]?.id || ''}
+                                onChange={e => setTransferStationId(e.target.value)}
+                                className="flex-1 min-w-0 px-2 py-1 bg-white border border-sky-200 rounded-lg text-[10px] font-bold text-slate-800"
+                              >
+                                {policeStations.map(st => (
+                                  <option key={st.id} value={st.id}>
+                                    {st.name} PS ({st.circleName || 'Circle'})
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleTransferToStation(
+                                    selectedIncident.id,
+                                    transferStationId || selectedIncident.policeStationId || policeStations[0]?.id || ''
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[#0B2348] hover:bg-[#1557A6] text-white text-[10px] font-bold whitespace-nowrap cursor-pointer"
+                              >
+                                Transfer
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {dispatchSuccess && (
                           <div className="p-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-1.5 animate-fadeIn">
@@ -1617,12 +1836,34 @@ export default function CommandCenterDashboard() {
             </div>
           )}
 
+          {/* TAB 1B: POLICE STATIONS & FORCE / FACILITY AVAILABILITY */}
+          {activeTab === 'stations' && (
+            <div className="animate-fadeIn">
+              <FacilitiesAndStationsPanel
+                districtId={activeDistrictId || user.districtId || 'd_eluru'}
+                districtName={activeDistrictMeta.name}
+                policeStations={policeStations}
+                facilities={facilities}
+                facilitySummary={facilitySummary}
+                canManageStations
+                onCreateStation={handleCreateStation}
+                onCreateCommander={handleCreateStationCommander}
+                onCreateFacility={handleCreateFacility}
+                onUpdateFacility={handleUpdateFacility}
+                onFocusStationOnMap={st => {
+                  setSelectedStationId(st.id);
+                  setActiveTab('map');
+                }}
+              />
+            </div>
+          )}
+
           {/* TAB 2: DETAILED OPERATIONS MAP */}
           {activeTab === 'map' && (
             <div className="space-y-3 animate-fadeIn">
               <div className="flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 py-2.5">
                 <div className="text-xs font-bold text-slate-700">
-                  District Radar Map • {activeDistrictMeta.name} ({activeDistrictMeta.code})
+                  District Radar Map • {activeDistrictMeta.name} ({activeDistrictMeta.code}) • {policeStations.length} Police Stations
                 </div>
                 <button
                   type="button"
@@ -1637,11 +1878,25 @@ export default function CommandCenterDashboard() {
                 <TacticalMap 
                   officers={officers}
                   incidents={incidents}
+                  policeStations={policeStations}
+                  facilities={facilities}
+                  selectedStationId={selectedStationId === 'all' ? null : selectedStationId}
+                  onSelectStation={stId => setSelectedStationId(stId)}
+                  showPoliceStationBoundaries
+                  stationFilterDistrictId={activeDistrictId || user.districtId}
+                  showOfflineDownload
                   districtCenter={(() => {
                     const d = syncStatus?.availableDistricts?.find(x => x.id === (activeDistrictId || user.districtId));
                     return d?.center_lat != null && d?.center_lng != null ? { lat: d.center_lat, lng: d.center_lng } : null;
                   })()}
                   selectedIncidentId={selectedIncident?.id}
+                  navigationTarget={buildIncidentNavigationTarget(
+                    selectedIncident ||
+                      incidents.find(i => i.status !== 'Closed' && i.status !== 'Resolved' && i.assigneeId) ||
+                      null,
+                    officers,
+                    policeStations
+                  )}
                   onSelectIncident={handleSelectIncidentId}
                   onDispatchOfficer={handleDispatch}
                   onInspectIn3D={inspectTargetIn3D}
@@ -1925,7 +2180,7 @@ export default function CommandCenterDashboard() {
                       const sender = officers.find(o => o.id === msg.senderId);
                       const senderName = isMe
                         ? `${user.name} (${user.badgeNumber})`
-                        : (sender ? `Officer ${sender.name} (${sender.badgeNumber})` : `HQ / System (${msg.senderId})`);
+                        : (msg.senderName || (sender ? `Officer ${sender.name} (${sender.badgeNumber})` : `HQ / System (${msg.senderId})`));
                       
                       return (
                         <div key={msg.id} className="flex gap-4 items-start">
@@ -1939,7 +2194,7 @@ export default function CommandCenterDashboard() {
 
                           <div className="flex-1 space-y-1.5">
                             <span className="text-[10px] font-bold text-slate-500 block">
-                              {senderName} • {msg.isBroadcast ? 'Broadcast' : msg.teamId ? 'Team Room' : 'Direct'}
+                              {senderName} • {msg.policeStationName ? `Station: ${msg.policeStationName} PS` : msg.isBroadcast ? 'District Broadcast' : msg.teamId ? 'Team Room' : 'Direct'}
                             </span>
                             <div className="inline-block border border-slate-200 bg-slate-50/90 text-slate-800 px-4 py-3 rounded-2xl text-xs font-semibold max-w-lg shadow-2xs leading-relaxed">
                               {msg.body}
@@ -1952,12 +2207,29 @@ export default function CommandCenterDashboard() {
                   <div ref={chatEndRef} />
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 flex items-center gap-3">
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
+                  <select
+                    value={chatTargetStationId}
+                    onChange={e => setChatTargetStationId(e.target.value)}
+                    className="px-3 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 max-w-[240px]"
+                    title="Choose District Broadcast or Direct Police Station"
+                  >
+                    <option value="broadcast">All District Nodes (Broadcast)</option>
+                    {policeStations.map(st => (
+                      <option key={st.id} value={st.id}>
+                        Transfer to: {st.name} PS
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="text"
                     value={chatMessage}
                     onChange={(e) => setChatMessage(e.target.value)}
-                    placeholder="Broadcast text message to all operational mesh nodes..."
+                    placeholder={
+                      chatTargetStationId === 'broadcast'
+                        ? 'Broadcast text message to all district & station nodes...'
+                        : 'Send directive directly to selected Police Station...'
+                    }
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleBroadcast();
                     }}

@@ -7,6 +7,8 @@ import { clientCommunicationEngine } from '../services/communication/Communicati
 import { localDb } from '../services/queue/OfflineDatabase';
 import { clientPriorityEngine } from '../services/priority/PriorityEngine';
 import { safeRandomUUID } from '../utils/uuid';
+import { Capacitor } from '@capacitor/core';
+import HeroSmsGateway from '../plugins/HeroSmsGatewayPlugin';
 
 interface AlertItem {
   id: string;
@@ -175,6 +177,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubOffline();
     };
   }, [isForcedOffline]);
+
+  // Automatically start the Android HERO SMS Gateway listener only inside the dedicated Receiver APK flavor
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      HeroSmsGateway.getAppProfile()
+        .then(profile => {
+          if (profile?.flavor === 'receiver') {
+            return HeroSmsGateway.startGateway();
+          }
+          return null;
+        })
+        .catch(err => {
+          console.warn('[AppContext] HERO SMS Gateway startup skipped:', err);
+        });
+    }
+  }, [user]);
 
   // Live Heartbeat & GPS sender daemon (Every 3s so Command map tracks live movement smoothly)
   useEffect(() => {

@@ -14,6 +14,7 @@ interface ActiveSocketConnection {
   role: UserRole;
   teamId: string | null;
   districtId: string;
+  policeStationId?: string | null;
 }
 
 export class SocketManager {
@@ -45,9 +46,9 @@ export class SocketManager {
       try {
         const decoded = verifyJwtToken(token);
         const dbUser = db.prepare(`
-          SELECT id, role, team_id as teamId, district_id as districtId
+          SELECT id, role, team_id as teamId, district_id as districtId, police_station_id as policeStationId
           FROM users WHERE id = ?
-        `).get(decoded.id) as { id: string; role: UserRole; teamId: string | null; districtId: string } | undefined;
+        `).get(decoded.id) as { id: string; role: UserRole; teamId: string | null; districtId: string; policeStationId?: string | null } | undefined;
 
         if (!dbUser) {
           return next(new Error('Unauthorized: User account not found.'));
@@ -58,7 +59,8 @@ export class SocketManager {
           ...decoded,
           role: dbUser.role,
           teamId: dbUser.teamId,
-          districtId: effectiveDistrictId
+          districtId: effectiveDistrictId,
+          policeStationId: dbUser.policeStationId ?? decoded.policeStationId ?? null
         } satisfies AuthTokenPayload;
 
         next();
@@ -95,17 +97,22 @@ export class SocketManager {
     return `district:${districtId}:team:${teamId}`;
   }
 
+  public stationRoom(policeStationId: string): string {
+    return `station:${policeStationId}`;
+  }
+
   private initHandlers() {
     this.io.on('connection', (socket: Socket) => {
       const authUser = socket.data.user as AuthTokenPayload;
       const { id: userId, role, teamId } = authUser;
       let districtId = authUser.districtId;
+      let policeStationId = authUser.policeStationId || null;
 
-      console.log(`Authenticated socket connected: ${socket.id} (${userId}, ${role}, district=${districtId})`);
+      console.log(`Authenticated socket connected: ${socket.id} (${userId}, ${role}, district=${districtId}${policeStationId ? `, station=${policeStationId}` : ''})`);
 
       // Register authenticated connection immediately & also support explicit 'register' idempotently
       const registerConnection = () => {
-        this.connections.set(socket.id, { userId, role, teamId, districtId });
+        this.connections.set(socket.id, { userId, role, teamId, districtId, policeStationId });
         this.userSockets.set(userId, socket.id);
 
         db.prepare("UPDATE users SET status = 'Available' WHERE id = ?").run(userId);
@@ -113,9 +120,12 @@ export class SocketManager {
         if (teamId) {
           socket.join(this.districtTeamRoom(districtId, teamId));
         }
+        if (policeStationId) {
+          socket.join(this.stationRoom(policeStationId));
+        }
         socket.join(this.districtGlobalRoom(districtId));
 
-        if (role === 'dispatcher' || role === 'state_admin') {
+        if (role === 'dispatcher' || role === 'station_commander' || role === 'state_admin') {
           socket.join(this.districtDispatchersRoom(districtId));
         }
         if (role === 'state_admin') {
@@ -225,11 +235,22 @@ export class SocketManager {
         }
       });
 
-      // Handle Messages (Private / Team / Broadcast) scoped to district
+      // Allow dispatchers / state_admin to switch active station room cleanly
+      socket.on('dispatcher:switch_station', (data: { policeStationId?: string }) => {
+        if (role !== 'dispatcher' && role !== 'state_admin' && role !== 'station_commander') return;
+        const nextSt = data?.policeStationId || null;
+        if (policeStationId) socket.leave(this.stationRoom(policeStationId));
+        policeStationId = nextSt;
+        this.connections.set(socket.id, { userId, role, teamId, districtId, policeStationId });
+        if (policeStationId) socket.join(this.stationRoom(policeStationId));
+      });
+
+      // Handle Messages (Private / Team / Station / Broadcast) scoped to district
       socket.on('message:send', (msg: {
         id: string;
         recipientId: string | null;
         teamId: string | null;
+        policeStationId?: string | null;
         body: string;
         priority: number;
         isBroadcast: boolean;
@@ -245,15 +266,18 @@ export class SocketManager {
             resolvedRecipientId = disp?.id || null;
           }
 
+          const targetStationId = msg.policeStationId ?? policeStationId ?? null;
+
           db.prepare(`
-            INSERT OR IGNORE INTO messages (id, sender_id, recipient_id, team_id, district_id, body, priority, timestamp, is_broadcast)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR IGNORE INTO messages (id, sender_id, recipient_id, team_id, district_id, police_station_id, body, priority, timestamp, is_broadcast)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             msg.id,
             userId,
             resolvedRecipientId,
             msg.teamId,
             districtId,
+            targetStationId,
             msg.body,
             msg.priority,
             timestamp,
@@ -263,8 +287,10 @@ export class SocketManager {
           const payload = {
             ...msg,
             senderId: userId,
+            senderName: authUser.name,
             recipientId: resolvedRecipientId,
             districtId,
+            policeStationId: targetStationId,
             timestamp
           };
 
@@ -272,6 +298,8 @@ export class SocketManager {
 
           if (msg.isBroadcast) {
             socket.to(this.districtGlobalRoom(districtId)).emit('message:receive', payload);
+          } else if (targetStationId) {
+            this.io.to(this.stationRoom(targetStationId)).emit('message:receive', payload);
           } else if (msg.teamId) {
             socket.to(this.districtTeamRoom(districtId, msg.teamId)).emit('message:receive', payload);
           } else if (resolvedRecipientId) {
@@ -368,19 +396,28 @@ export class SocketManager {
         }
       });
 
-      // Handle Push-To-Talk voice streaming scoped by district & optional channel
+      // Handle Push-To-Talk voice streaming scoped by district, station, & optional channel
       socket.on('voice:chunk', (data: {
         audioData: string;
         channel?: string;
+        policeStationId?: string | null;
       }) => {
         const channel = data.channel || 'Command';
-        // Route within the officer's district; Command channel reaches whole district, tactical channels tag channel for client filtering
-        this.io.to(this.districtGlobalRoom(districtId)).emit('voice:stream', {
+        const targetStation = data.policeStationId || policeStationId || null;
+        const voicePayload = {
           senderId: userId,
+          senderName: authUser.name,
           channel,
           districtId,
+          policeStationId: targetStation,
           audioData: data.audioData
-        });
+        };
+        if (targetStation) {
+          this.io.to(this.stationRoom(targetStation)).emit('voice:stream', voicePayload);
+          this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
+        } else {
+          this.io.to(this.districtGlobalRoom(districtId)).emit('voice:stream', voicePayload);
+        }
       });
 
       // WebRTC call signaling (scoped within district)

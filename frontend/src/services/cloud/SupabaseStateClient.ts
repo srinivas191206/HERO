@@ -643,7 +643,12 @@ export class SupabaseStateClient {
       assigneeId: i.assignee_id,
       districtId: i.district_id,
       timestamp: Number(i.timestamp),
-      timeline: typeof i.timeline === 'string' ? i.timeline : JSON.stringify(i.timeline || [])
+      timeline: typeof i.timeline === 'string' ? i.timeline : JSON.stringify(i.timeline || []),
+      pingCount: typeof i.ping_count === 'number' ? i.ping_count : undefined,
+      callAttempts: typeof i.call_attempts === 'number' ? i.call_attempts : undefined,
+      verificationStatus: i.verification_status || undefined,
+      escalatedAt: i.escalated_at != null ? Number(i.escalated_at) : null,
+      assignedTeamId: i.assigned_team_id || null
     }));
 
     const officers: User[] = (usersRaw || [])
@@ -692,6 +697,91 @@ export class SupabaseStateClient {
         timestamp: Date.now()
       }
     };
+  }
+
+  static async updateIncidentStatus(
+    accessToken: string,
+    incidentId: string,
+    status: 'Open' | 'Dispatched' | 'Resolved' | 'Closed',
+    reason?: string
+  ): Promise<void> {
+    if (!this.isConfigured()) {
+      throw new Error('Supabase configuration is missing.');
+    }
+
+    const qId = encodeURIComponent(incidentId);
+    const existingRes = await this.authedFetch(
+      `${SUPABASE_URL}/rest/v1/incidents?id=eq.${qId}&select=id,timeline`,
+      accessToken
+    );
+    if (!existingRes.ok) {
+      throw new Error(`Failed to fetch incident before update (HTTP ${existingRes.status}).`);
+    }
+    const rows = (await existingRes.json()) as Array<{ id: string; timeline?: unknown }>;
+    const currentTimeline = Array.isArray(rows?.[0]?.timeline) ? [...rows[0].timeline] : [];
+    const reasonSuffix = reason && reason.trim() ? ` (${reason.trim()})` : '';
+    currentTimeline.push({
+      timestamp: Date.now(),
+      event: `Incident status changed to: ${status}${reasonSuffix}`,
+      ...(reason && reason.trim() ? { reason: reason.trim() } : {})
+    });
+
+    const patchRes = await this.authedFetch(`${SUPABASE_URL}/rest/v1/incidents?id=eq.${qId}`, accessToken, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify({
+        status,
+        timeline: currentTimeline
+      })
+    });
+
+    if (!patchRes.ok) {
+      const msg = await patchRes.text();
+      throw new Error(msg || `Failed to update incident status (HTTP ${patchRes.status}).`);
+    }
+  }
+
+  static async routeIncidentToDistrict(
+    accessToken: string,
+    incidentId: string,
+    districtId: string
+  ): Promise<void> {
+    if (!this.isConfigured()) {
+      throw new Error('Supabase configuration is missing.');
+    }
+
+    const qId = encodeURIComponent(incidentId);
+    const existingRes = await this.authedFetch(
+      `${SUPABASE_URL}/rest/v1/incidents?id=eq.${qId}&select=id,timeline`,
+      accessToken
+    );
+    const rows = existingRes.ok ? ((await existingRes.json()) as Array<{ id: string; timeline?: unknown }>) : [];
+    const currentTimeline = Array.isArray(rows?.[0]?.timeline) ? [...rows[0].timeline] : [];
+    currentTimeline.push({
+      timestamp: Date.now(),
+      event: `State Admin routed SOS alert to District Command (${districtId})`,
+      verificationStatus: 'assigned_district'
+    });
+
+    const patchRes = await this.authedFetch(`${SUPABASE_URL}/rest/v1/incidents?id=eq.${qId}`, accessToken, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify({
+        district_id: districtId,
+        timeline: currentTimeline
+      })
+    });
+
+    if (!patchRes.ok) {
+      const msg = await patchRes.text();
+      throw new Error(msg || `Failed to route incident to district (HTTP ${patchRes.status}).`);
+    }
   }
 
   /**

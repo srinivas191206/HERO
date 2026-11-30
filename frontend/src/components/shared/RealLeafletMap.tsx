@@ -2,9 +2,17 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { User, Incident, DistrictSummary } from '../../types';
+import { User, Incident, DistrictSummary, PoliceStation, Facility } from '../../types';
 import { matchApDistrict } from '../../utils/apDistricts';
-import { MapPin, Maximize2, Minimize2, RadioTower } from 'lucide-react';
+import { extractReporterPhone, extractSosBreadcrumbs, hasCitizenStopSignal } from '../../utils/sosTrailUtils';
+import {
+  ComputedRouteResult,
+  computeRescueRoute,
+  createCachedTileLayer,
+  getOfflineCachedTileCount,
+  precacheDistrictAreaTiles
+} from '../../utils/offlineMapUtils';
+import { Download, MapPin, Maximize2, Minimize2, Navigation, PhoneCall, RadioTower } from 'lucide-react';
 
 type BasemapKind = 'osm' | 'street' | 'satellite' | 'topo';
 type OfficerWithCoords = User & { lat?: number; lng?: number };
@@ -49,6 +57,12 @@ interface RealLeafletMapProps {
   officers?: OfficerWithCoords[];
   incidents?: Incident[];
   districts?: DistrictSummary[];
+  policeStations?: PoliceStation[];
+  facilities?: Facility[];
+  selectedStationId?: string | null;
+  onSelectStation?: (stationId: string) => void;
+  showPoliceStationBoundaries?: boolean;
+  stationFilterDistrictId?: string | null;
   currentOfficerLocation?: { lat: number; lng: number; heading: number; isReal?: boolean } | null;
   districtCenter?: { lat: number; lng: number } | null;
   onDispatchOfficer?: (officerId: string, incidentId: string) => void;
@@ -70,12 +84,29 @@ interface RealLeafletMapProps {
   showApDistrictGeoJson?: boolean;
   defaultBasemap?: BasemapKind;
   isExpandable?: boolean;
+  showOfflineDownload?: boolean;
+  navigationTarget?: {
+    id?: string;
+    lat: number;
+    lng: number;
+    label: string;
+    phone?: string | null;
+    originLat?: number | null;
+    originLng?: number | null;
+    originLabel?: string | null;
+  } | null;
 }
 
 export default function RealLeafletMap({
   officers = [],
   incidents = [],
   districts = [],
+  policeStations = [],
+  facilities = [],
+  selectedStationId = null,
+  onSelectStation,
+  showPoliceStationBoundaries = false,
+  stationFilterDistrictId = null,
   currentOfficerLocation = null,
   districtCenter = null,
   onDispatchOfficer,
@@ -88,17 +119,27 @@ export default function RealLeafletMap({
   strictRealCoordinates = false,
   showApDistrictGeoJson = false,
   defaultBasemap = 'osm',
-  isExpandable = false
+  isExpandable = false,
+  showOfflineDownload = false,
+  navigationTarget = null
 }: RealLeafletMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const geojsonLayerRef = useRef<L.LayerGroup | null>(null);
+  const offlineRoadLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const markerGroupRef = useRef<L.LayerGroup | null>(null);
   const hasCenteredRef = useRef<boolean>(false);
 
   const [basemap, setBasemap] = useState<BasemapKind>(defaultBasemap);
   const [apGeoJson, setApGeoJson] = useState<GeoJSON.GeoJsonObject | null>(null);
+  const [stationGeoJson, setStationGeoJson] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [bundledRoadsGeoJson, setBundledRoadsGeoJson] = useState<GeoJSON.GeoJsonObject | null>(null);
+  const stationBoundaryLayerRef = useRef<L.LayerGroup | null>(null);
+  const [cachedTileCount, setCachedTileCount] = useState<number>(0);
+  const [downloadProgress, setDownloadProgress] = useState<string | null>(null);
+  const [activeRoute, setActiveRoute] = useState<ComputedRouteResult | null>(null);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntityState | null>(null);
 
@@ -110,20 +151,51 @@ export default function RealLeafletMap({
     { name: 'Coastal Outpost', lat: 17.8200, lng: 83.3500, type: 'hq', desc: 'Coastal Landmark Outpost' },
   ];
 
-  // Fetch local AP 28-district boundary GeoJSON when statewide overlay is enabled
+  // Fetch local AP 28-district boundary & bundled road GeoJSON for offline spatial fallback
   useEffect(() => {
-    if (!showApDistrictGeoJson || apGeoJson) return;
+    if ((!showApDistrictGeoJson && !showOfflineDownload) || apGeoJson) return;
     let active = true;
     fetch('/gis-3d/data/ap_districts.geojson')
       .then(r => (r.ok ? r.json() : null))
       .then((gj: GeoJSON.GeoJsonObject | null) => {
         if (active && gj) setApGeoJson(gj);
       })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, [showApDistrictGeoJson, showOfflineDownload, apGeoJson]);
+
+  useEffect(() => {
+    if (!showOfflineDownload || bundledRoadsGeoJson) return;
+    let active = true;
+    fetch('/gis-3d/data/unified_roads.geojson')
+      .then(r => (r.ok ? r.json() : null))
+      .then((gj: GeoJSON.GeoJsonObject | null) => {
+        if (active && gj) setBundledRoadsGeoJson(gj);
+      })
+      .catch(() => { });
+    getOfflineCachedTileCount().then(cnt => {
+      if (active) setCachedTileCount(cnt);
+    });
+    return () => {
+      active = false;
+    };
+  }, [showOfflineDownload, bundledRoadsGeoJson]);
+
+  useEffect(() => {
+    if (!showPoliceStationBoundaries || stationGeoJson) return;
+    let active = true;
+    fetch('/gis-3d/data/ap_police_stations.geojson')
+      .then(r => (r.ok ? r.json() : null))
+      .then((gj: GeoJSON.FeatureCollection | null) => {
+        if (active && gj) setStationGeoJson(gj);
+      })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [showApDistrictGeoJson, apGeoJson]);
+  }, [showPoliceStationBoundaries, stationGeoJson]);
 
   // Initialize Map once
   useEffect(() => {
@@ -164,12 +236,15 @@ export default function RealLeafletMap({
     }) as unknown as new (opts: L.GridLayerOptions) => L.GridLayer;
     new OfflineGridLayer({ zIndex: 0 }).addTo(map);
 
-    baseLayerRef.current = L.tileLayer(BASEMAP_URLS[defaultBasemap].url, {
+    baseLayerRef.current = createCachedTileLayer(L, BASEMAP_URLS[defaultBasemap].url, {
       maxZoom: 19,
       zIndex: 1
     }).addTo(map);
 
     geojsonLayerRef.current = L.layerGroup().addTo(map);
+    stationBoundaryLayerRef.current = L.layerGroup().addTo(map);
+    offlineRoadLayerRef.current = L.layerGroup().addTo(map);
+    routeLayerRef.current = L.layerGroup().addTo(map);
     markerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
@@ -226,11 +301,100 @@ export default function RealLeafletMap({
     if (baseLayerRef.current) {
       map.removeLayer(baseLayerRef.current);
     }
-    baseLayerRef.current = L.tileLayer(BASEMAP_URLS[basemap].url, {
+    baseLayerRef.current = createCachedTileLayer(L, BASEMAP_URLS[basemap].url, {
       maxZoom: 19,
       zIndex: 1
     }).addTo(map);
   }, [basemap]);
+
+  // Draw bundled offline road GeoJSON underlay
+  useEffect(() => {
+    const group = offlineRoadLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!bundledRoadsGeoJson) return;
+
+    L.geoJSON(bundledRoadsGeoJson, {
+      style: {
+        color: '#64748b',
+        weight: 1.5,
+        opacity: 0.55
+      }
+    }).addTo(group);
+  }, [bundledRoadsGeoJson]);
+
+  // Draw rescue route directions polyline + metrics (online OSRM or offline compass/vector)
+  useEffect(() => {
+    const group = routeLayerRef.current;
+    const map = mapRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    if (!navigationTarget) {
+      setActiveRoute(null);
+      return;
+    }
+
+    const originLat = navigationTarget.originLat ?? currentOfficerLocation?.lat ?? districtCenter?.lat ?? 16.7106;
+    const originLng = navigationTarget.originLng ?? currentOfficerLocation?.lng ?? districtCenter?.lng ?? 81.0952;
+    let active = true;
+
+    computeRescueRoute(
+      originLat,
+      originLng,
+      navigationTarget.lat,
+      navigationTarget.lng,
+      navigationTarget.id || 'sos'
+    ).then(result => {
+      if (!active || !routeLayerRef.current) return;
+      setActiveRoute(result);
+
+      const originMarker = L.circleMarker([originLat, originLng], {
+        radius: 8,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#0284c7',
+        fillOpacity: 0.95
+      }).addTo(routeLayerRef.current);
+      originMarker.bindTooltip(`PATROL START: ${navigationTarget.originLabel || 'Assigned Unit'}`, { permanent: false });
+
+      const routeLine = L.polyline(result.points, {
+        color: result.source === 'offline-vector' ? '#f59e0b' : '#0284c7',
+        weight: 5,
+        opacity: 0.9,
+        dashArray: result.source === 'offline-vector' ? '8, 8' : undefined
+      }).addTo(routeLayerRef.current);
+
+      const destMarker = L.circleMarker([navigationTarget.lat, navigationTarget.lng], {
+        radius: 10,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#dc2626',
+        fillOpacity: 0.95
+      }).addTo(routeLayerRef.current);
+      destMarker.bindTooltip(`RESCUE TARGET: ${navigationTarget.label}`, { permanent: false });
+
+      if (map && result.points.length >= 2) {
+        map.fitBounds(routeLine.getBounds(), { padding: [45, 45], maxZoom: 16 });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    navigationTarget?.id,
+    navigationTarget?.lat,
+    navigationTarget?.lng,
+    navigationTarget?.label,
+    navigationTarget?.originLat,
+    navigationTarget?.originLng,
+    navigationTarget?.originLabel,
+    currentOfficerLocation?.lat,
+    currentOfficerLocation?.lng,
+    districtCenter?.lat,
+    districtCenter?.lng
+  ]);
 
   // Trigger Leaflet resize calculation after fullscreen expand/collapse
   useEffect(() => {
@@ -279,13 +443,12 @@ export default function RealLeafletMap({
           d => matchApDistrict(d.name)?.district === gjName || matchApDistrict(d.code)?.district === gjName
         );
         const label = matchedProv
-          ? `${matchedProv.name} (${matchedProv.code}) • ${
-              matchedProv.status === 'online'
-                ? 'Cloud Synced'
-                : matchedProv.status === 'provisioning'
-                  ? 'Provisioning'
-                  : 'Local / Offline'
-            }`
+          ? `${matchedProv.name} (${matchedProv.code}) • ${matchedProv.status === 'online'
+            ? 'Cloud Synced'
+            : matchedProv.status === 'provisioning'
+              ? 'Provisioning'
+              : 'Local / Offline'
+          }`
           : `${gjName} • Unprovisioned District`;
         polyLayer.bindTooltip(label, { sticky: true });
         if (matchedProv) {
@@ -297,6 +460,52 @@ export default function RealLeafletMap({
     });
     layer.addTo(group);
   }, [apGeoJson, districts, basemap]);
+
+  // Draw offline APSAC Police Station Jurisdiction Boundaries
+  useEffect(() => {
+    const group = stationBoundaryLayerRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showPoliceStationBoundaries || !stationGeoJson) return;
+
+    const filteredFeatures = stationGeoJson.features.filter(f => {
+      const p = (f.properties || {}) as { id?: string; districtId?: string };
+      if (selectedStationId && stationFilterDistrictId) {
+        return p.districtId === stationFilterDistrictId || p.id === selectedStationId;
+      }
+      if (selectedStationId) return p.id === selectedStationId;
+      if (stationFilterDistrictId) return p.districtId === stationFilterDistrictId;
+      return false;
+    });
+
+    if (filteredFeatures.length === 0) return;
+
+    L.geoJSON(
+      { type: 'FeatureCollection', features: filteredFeatures } as GeoJSON.GeoJsonObject,
+      {
+        style: f => {
+          const p = (f?.properties || {}) as { id?: string };
+          const isSelected = Boolean(selectedStationId && p.id === selectedStationId);
+          return {
+            color: isSelected ? '#0B2348' : '#1d4ed8',
+            weight: isSelected ? 2.8 : 1.2,
+            dashArray: isSelected ? undefined : '4, 4',
+            fillColor: isSelected ? '#0ea5e9' : '#3b82f6',
+            fillOpacity: isSelected ? 0.22 : 0.08
+          };
+        },
+        onEachFeature: (f, polyLayer) => {
+          const p = (f.properties || {}) as { id?: string; name?: string; circleName?: string };
+          if (p.name) {
+            polyLayer.bindTooltip(`${p.name} PS${p.circleName ? ` (${p.circleName})` : ''}`, { sticky: true });
+          }
+          if (p.id && onSelectStation) {
+            polyLayer.on('click', () => onSelectStation(p.id!));
+          }
+        }
+      }
+    ).addTo(group);
+  }, [showPoliceStationBoundaries, stationGeoJson, stationFilterDistrictId, selectedStationId, onSelectStation]);
 
   // Fly to district center when switching single-district view
   const distLatVal = districtCenter?.lat;
@@ -444,6 +653,36 @@ export default function RealLeafletMap({
           onSelectIncident(inc.id);
         }
       });
+
+      // Render live 30-second SOS GPS breadcrumb trail polyline & historical waypoints
+      // Render chronological SOS GPS breadcrumb trail polyline & labeled waypoints (A -> B -> C)
+      const breadcrumbs = extractSosBreadcrumbs(inc);
+      if (breadcrumbs.length >= 2) {
+        const trailCoords: L.LatLngExpression[] = breadcrumbs.map(p => [p.lat, p.lng]);
+        L.polyline(trailCoords, {
+          color: inc.id === selectedIncidentId ? '#0284c7' : '#dc2626',
+          weight: inc.id === selectedIncidentId ? 4 : 2.5,
+          opacity: 0.85,
+          dashArray: '6 5'
+        }).addTo(markerGroup);
+
+        breadcrumbs.forEach((pt, idx) => {
+          const isLatest = idx === breadcrumbs.length - 1;
+          const label = idx < 26 ? String.fromCharCode(65 + idx) : `${idx + 1}`;
+          const waypointIcon = L.divIcon({
+            className: 'hero-sos-waypoint',
+            html: `<div style="width:${isLatest ? 20 : 17}px;height:${isLatest ? 20 : 17}px;border-radius:9999px;background:${isLatest ? '#dc2626' : idx === 0 ? '#0284c7' : '#ef4444'};color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);">${label}</div>`,
+            iconSize: [isLatest ? 20 : 17, isLatest ? 20 : 17],
+            iconAnchor: [isLatest ? 10 : 8, isLatest ? 10 : 8]
+          });
+          L.marker([pt.lat, pt.lng], { icon: waypointIcon })
+            .bindTooltip(
+              `${inc.title} • Point ${label} (${new Date(pt.timestamp).toLocaleTimeString()})`,
+              { sticky: true }
+            )
+            .addTo(markerGroup);
+        });
+      }
     });
 
     officers.forEach(off => {
@@ -544,7 +783,75 @@ export default function RealLeafletMap({
         });
       });
     }
-  }, [districts, officers, incidents, currentOfficerLocation, districtCenter, strictRealCoordinates, onSelectIncident]);
+
+    // Police Station markers (from offline APSAC + District-created directory)
+    policeStations.forEach(st => {
+      if (!Number.isFinite(st.lat) || !Number.isFinite(st.lng)) return;
+      const isSelected = selectedStationId === st.id;
+      const hasAlerts = (st.activeIncidentCount || 0) > 0;
+      const stIcon = L.divIcon({
+        className: 'custom-div-icon',
+        html: `
+          <div class="relative flex flex-col items-center">
+            <div class="w-5 h-5 rounded-md ${isSelected ? 'bg-[#0B2348] scale-110 ring-2 ring-sky-400' : hasAlerts ? 'bg-red-600' : 'bg-[#1557A6]'} border border-white text-white flex items-center justify-center shadow text-[8px] font-black">
+              PS
+            </div>
+          </div>
+        `,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+      const marker = L.marker([st.lat, st.lng], { icon: stIcon }).addTo(markerGroup);
+      marker.bindTooltip(`${st.name} PS • ${st.circleName || 'Circle'}`, { direction: 'top' });
+      marker.on('click', () => {
+        setSelectedEntity({
+          type: 'landmark',
+          data: {
+            id: st.id,
+            name: `${st.name} Police Station`,
+            lat: st.lat,
+            lng: st.lng,
+            kind: 'station',
+            desc: `${st.circleName ? `Circle: ${st.circleName} • ` : ''}${st.phoneNo ? `Tel: ${st.phoneNo}` : 'Jurisdiction Node'}`
+          }
+        });
+        if (onSelectStation) onSelectStation(st.id);
+      });
+    });
+
+    // Facility markers (Police / CRPF / Rescue / Medical)
+    facilities.forEach(fac => {
+      if (fac.lat == null || fac.lng == null || !Number.isFinite(fac.lat) || !Number.isFinite(fac.lng)) return;
+      const badgeColors: Record<Facility['category'], { bg: string; tag: string }> = {
+        police: { bg: '#1e3a8a', tag: 'POL' },
+        crpf: { bg: '#6d28d9', tag: 'CRPF' },
+        rescue: { bg: '#ea580c', tag: 'RES' },
+        medical: { bg: '#059669', tag: 'MED' }
+      };
+      const cfg = badgeColors[fac.category] || { bg: '#334155', tag: 'FAC' };
+      const facIcon = L.divIcon({
+        className: 'custom-div-icon',
+        html: `<div class="px-1 py-0.5 rounded text-[8px] font-black text-white border border-white shadow" style="background:${cfg.bg}">${cfg.tag}</div>`,
+        iconSize: [26, 16],
+        iconAnchor: [13, 8]
+      });
+      const marker = L.marker([fac.lat, fac.lng], { icon: facIcon }).addTo(markerGroup);
+      marker.bindTooltip(`${fac.name} (${fac.availableCount}/${fac.totalCapacity || fac.personnelCount})`, { direction: 'top' });
+      marker.on('click', () => {
+        setSelectedEntity({
+          type: 'landmark',
+          data: {
+            id: fac.id,
+            name: fac.name,
+            lat: fac.lat!,
+            lng: fac.lng!,
+            kind: fac.category === 'medical' ? 'shelter' : 'station',
+            desc: `${fac.category.toUpperCase()} (${fac.subType}) • Avail: ${fac.availableCount}/${fac.totalCapacity} • Personnel: ${fac.personnelCount}`
+          }
+        });
+      });
+    });
+  }, [districts, officers, incidents, policeStations, facilities, selectedStationId, onSelectStation, currentOfficerLocation, districtCenter, strictRealCoordinates, onSelectIncident, selectedIncidentId]);
 
   const syncedCount = districts.filter(d => d.status === 'online').length;
   const offlineCount = districts.filter(d => d.status !== 'online').length;
@@ -589,9 +896,8 @@ export default function RealLeafletMap({
                 <div className="flex justify-between">
                   <span>STATUS:</span>
                   <span
-                    className={`font-bold uppercase ${
-                      selectedEntity.data.status === 'online' ? 'text-emerald-600' : 'text-amber-600'
-                    }`}
+                    className={`font-bold uppercase ${selectedEntity.data.status === 'online' ? 'text-emerald-600' : 'text-amber-600'
+                      }`}
                   >
                     {selectedEntity.data.status === 'online'
                       ? 'Cloud Synced'
@@ -632,13 +938,12 @@ export default function RealLeafletMap({
                 <div className="flex justify-between">
                   <span>STATUS:</span>
                   <span
-                    className={`font-bold ${
-                      selectedEntity.data.status === 'Emergency'
-                        ? 'text-red-600'
-                        : selectedEntity.data.status === 'Offline'
-                          ? 'text-slate-500'
-                          : 'text-emerald-600'
-                    }`}
+                    className={`font-bold ${selectedEntity.data.status === 'Emergency'
+                      ? 'text-red-600'
+                      : selectedEntity.data.status === 'Offline'
+                        ? 'text-slate-500'
+                        : 'text-emerald-600'
+                      }`}
                   >
                     {selectedEntity.data.status}
                   </span>
@@ -656,31 +961,59 @@ export default function RealLeafletMap({
               </>
             )}
 
-            {selectedEntity.type === 'incident' && (
-              <>
-                <div className="flex justify-between">
-                  <span>PRIORITY:</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-sm font-bold text-[10px] ${
-                      selectedEntity.data.priority === 'P1'
+            {selectedEntity.type === 'incident' && (() => {
+              const callerPhone = extractReporterPhone(selectedEntity.data);
+              const breadcrumbs = extractSosBreadcrumbs(selectedEntity.data);
+              const hasStop = hasCitizenStopSignal(selectedEntity.data);
+              return (
+                <>
+                  <div className="flex justify-between">
+                    <span>ALERT ID:</span>
+                    <span className="font-bold text-slate-800">{selectedEntity.data.id.slice(0, 14)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>PRIORITY:</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-sm font-bold text-[10px] ${selectedEntity.data.priority === 'P1'
                         ? 'bg-red-50 text-red-600 border border-red-200'
                         : 'bg-amber-50 text-amber-600 border border-amber-200'
-                    }`}
-                  >
-                    {selectedEntity.data.priority}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>STATE:</span>
-                  <span className="text-sky-600 font-bold uppercase">{selectedEntity.data.status}</span>
-                </div>
-                {selectedEntity.data.description && (
-                  <p className="text-[10px] text-slate-500 leading-relaxed bg-slate-50 p-2 rounded border border-slate-200 font-sans">
-                    {selectedEntity.data.description}
-                  </p>
-                )}
-              </>
-            )}
+                        }`}
+                    >
+                      {selectedEntity.data.priority}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>STATE:</span>
+                    <span className="text-sky-600 font-bold uppercase">{selectedEntity.data.status}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>REPORTER / PINGS:</span>
+                    <span className="font-bold text-slate-800">
+                      {callerPhone || selectedEntity.data.reporterId} ({breadcrumbs.length})
+                    </span>
+                  </div>
+                  {hasStop && (
+                    <div className="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                      Reporter sent HERO-STOP — Call before closing
+                    </div>
+                  )}
+                  {selectedEntity.data.description && (
+                    <p className="text-[10px] text-slate-500 leading-relaxed bg-slate-50 p-2 rounded border border-slate-200 font-sans">
+                      {selectedEntity.data.description}
+                    </p>
+                  )}
+                  {callerPhone && (
+                    <a
+                      href={`tel:${callerPhone}`}
+                      className="mt-1 w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-sans font-black text-[10px] uppercase flex items-center justify-center gap-1.5 transition"
+                    >
+                      <PhoneCall className="w-3 h-3" />
+                      Call Reporter ({callerPhone})
+                    </a>
+                  )}
+                </>
+              );
+            })()}
 
             {selectedEntity.type === 'landmark' && (
               <>
@@ -795,9 +1128,8 @@ export default function RealLeafletMap({
               key={key}
               type="button"
               onClick={() => setBasemap(key)}
-              className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition ${
-                basemap === key ? 'bg-[#0E5AD6] text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition ${basemap === key ? 'bg-[#0E5AD6] text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
             >
               {BASEMAP_URLS[key].label}
             </button>
@@ -853,6 +1185,45 @@ export default function RealLeafletMap({
           </button>
         )}
 
+        {showOfflineDownload && (
+          <button
+            type="button"
+            disabled={downloadProgress !== null}
+            onClick={async () => {
+              const cLat =
+                navigationTarget?.lat ?? currentOfficerLocation?.lat ?? districtCenter?.lat ?? 16.7106;
+              const cLng =
+                navigationTarget?.lng ?? currentOfficerLocation?.lng ?? districtCenter?.lng ?? 81.0952;
+              setDownloadProgress('0%');
+              try {
+                const res = await precacheDistrictAreaTiles(
+                  cLat,
+                  cLng,
+                  BASEMAP_URLS[basemap].url,
+                  (done, total) => setDownloadProgress(`${Math.round((done / Math.max(1, total)) * 100)}%`)
+                );
+                const cnt = await getOfflineCachedTileCount();
+                setCachedTileCount(cnt);
+                setDownloadProgress(`Saved ${res.cached}`);
+                setTimeout(() => setDownloadProgress(null), 2500);
+              } catch {
+                setDownloadProgress(null);
+              }
+            }}
+            className="px-2.5 py-1.5 bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-800 rounded-xl shadow-sm transition cursor-pointer flex items-center gap-1 text-[10px] font-bold"
+            title="Download street map tiles onto phone for 100% offline rescue navigation"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>
+              {downloadProgress
+                ? `Caching ${downloadProgress}`
+                : cachedTileCount > 0
+                  ? `Offline Map (${cachedTileCount})`
+                  : 'Download Offline Map'}
+            </span>
+          </button>
+        )}
+
         {isExpandable && (
           <button
             type="button"
@@ -865,6 +1236,50 @@ export default function RealLeafletMap({
           </button>
         )}
       </div>
+
+      {navigationTarget && activeRoute && (
+        <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-sm z-[500] bg-slate-950/92 backdrop-blur-md border border-sky-500/40 text-white rounded-2xl p-3 shadow-xl space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-black uppercase text-sky-400">
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Rescue Directions ({activeRoute.source === 'offline-vector' ? 'Offline GPS' : activeRoute.source === 'osrm-cached' ? 'Cached Route' : 'Live Road'})</span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-red-600 text-[10px] font-black">
+              {activeRoute.vector.distanceLabel} • {activeRoute.vector.etaMinutes}m
+            </span>
+          </div>
+          {navigationTarget.originLabel && (
+            <div className="text-[10px] font-bold text-sky-300 truncate">
+              From: {navigationTarget.originLabel}
+            </div>
+          )}
+          <div className="text-[11px] font-bold text-slate-100 truncate">
+            To: {navigationTarget.label} ({navigationTarget.lat.toFixed(5)}, {navigationTarget.lng.toFixed(5)})
+          </div>
+          <div className="text-[10px] font-mono text-amber-300 space-y-0.5 max-h-16 overflow-y-auto">
+            {activeRoute.steps.slice(0, 2).map((step, i) => (
+              <div key={i}>• {step}</div>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 pt-1">
+            <a
+              href={`geo:${navigationTarget.lat},${navigationTarget.lng}?q=${navigationTarget.lat},${navigationTarget.lng}(${encodeURIComponent(navigationTarget.label)})`}
+              className="flex-1 py-1.5 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-black uppercase text-center"
+            >
+              Open Phone Offline GPS Maps
+            </a>
+            {navigationTarget.phone && (
+              <a
+                href={`tel:${navigationTarget.phone}`}
+                className="py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase flex items-center gap-1"
+              >
+                <PhoneCall className="w-3 h-3" />
+                Call
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {(districts.length > 0 || showApDistrictGeoJson) && !selectedEntity && (
         <div className="absolute bottom-3 right-3 z-[500] bg-slate-950/85 backdrop-blur-md border border-slate-700/80 text-white rounded-xl px-3 py-2 text-[11px] space-y-1 shadow-lg">
