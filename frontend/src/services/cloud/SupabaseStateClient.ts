@@ -168,13 +168,22 @@ export class SupabaseStateClient {
       } catch {}
     }
 
-    const profileRes = await fetch(
+    let profileRes = await fetch(
       `${SUPABASE_URL}/rest/v1/users?auth_user_id=eq.${encodeURIComponent(authUserId)}&select=id,badge_number,name,role,status,battery,team_id,district_id,city_id,police_station_id`,
       { headers: this.headers(accessToken) }
     );
 
+    // Fallback for Supabase projects where city_id / police_station_id columns haven't been migrated yet
+    if (!profileRes.ok && profileRes.status === 400) {
+      profileRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?auth_user_id=eq.${encodeURIComponent(authUserId)}&select=id,badge_number,name,role,status,battery,team_id,district_id`,
+        { headers: this.headers(accessToken) }
+      );
+    }
+
     if (!profileRes.ok) {
-      throw new Error('Failed to load user profile from Supabase.');
+      const errBody = await profileRes.text().catch(() => '');
+      throw new Error(`Failed to load user profile from Supabase (HTTP ${profileRes.status}${errBody ? `: ${errBody.slice(0, 120)}` : ''}).`);
     }
 
     const profiles = await profileRes.json();
