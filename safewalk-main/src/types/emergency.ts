@@ -15,6 +15,15 @@ export interface UserProfile {
 
 export type EmergencyTrigger = 'accident' | 'voice' | 'manual';
 
+export type SafeWalkDeliveryState =
+  | 'prepared'
+  | 'sending'
+  | 'submitted_to_sms'
+  | 'awaiting_backend_confirmation'
+  | 'backend_received'
+  | 'failed'
+  | 'unknown';
+
 export interface LogEntry {
   timestamp: string;
   latitude: number | null;
@@ -25,11 +34,21 @@ export interface LogEntry {
 export interface EmergencyEvent {
   id: string;
   userId: string;
+  userPhone?: string;
   trigger: EmergencyTrigger;
   latitude: number | null;
   longitude: number | null;
+  locationAccuracy?: number | null;
+  locationStatus?: string;
   timestamp: string;
-  status: 'pending' | 'sent' | 'failed' | 'cancelled';
+  capturedAtMs?: number;
+  idempotencyKey?: string;
+  sosStatus?: 'ping' | 'stop';
+  retryCount?: number;
+  nextRetryAt?: number;
+  lastError?: string | null;
+  deliveryState?: SafeWalkDeliveryState;
+  status: 'pending' | 'sent' | 'failed' | 'cancelled' | 'unknown';
   offlineQueued: boolean;
   message: string;
   recordingPath?: string;

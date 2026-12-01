@@ -10,12 +10,23 @@ import { safeRandomUUID } from '../utils/uuid';
 import { Capacitor } from '@capacitor/core';
 import HeroSmsGateway from '../plugins/HeroSmsGatewayPlugin';
 
+import { LocationFixStatus } from '../types';
+
 interface AlertItem {
   id: string;
   title: string;
   message: string;
   timestamp: number;
   type: 'emergency' | 'warning' | 'info';
+}
+
+export interface OfficerLocationFix {
+  lat: number;
+  lng: number;
+  heading: number;
+  accuracy?: number | null;
+  timestamp?: number | null;
+  isReal?: boolean;
 }
 
 interface AppContextType {
@@ -25,8 +36,12 @@ interface AppContextType {
   activeAlerts: AlertItem[];
   clearAlerts: () => void;
   triggerLocalSOS: () => Promise<void>;
-  currentLocation: { lat: number; lng: number; heading: number; isReal?: boolean } | null;
-  setCurrentLocation: (loc: { lat: number; lng: number; heading: number; isReal?: boolean }) => void;
+  currentLocation: OfficerLocationFix | null;
+  setCurrentLocation: (loc: OfficerLocationFix) => void;
+  locationStatus: LocationFixStatus;
+  locationAccuracy: number | null;
+  locationTimestamp: number | null;
+  locationError: string | null;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -37,32 +52,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isDisasterMode, setIsDisasterMode] = useState<boolean>(false);
   const [queueSize, setQueueSize] = useState<number>(0);
   const [activeAlerts, setActiveAlerts] = useState<AlertItem[]>([]);
-  
-  // Starting geographic coordinates, default null until geolocation resolves
-  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number; heading: number; isReal?: boolean } | null>(null);
-  const latestLocationRef = React.useRef<{ lat: number; lng: number; heading: number; isReal?: boolean } | null>(null);
+
+  // Real GPS position state; remains null when denied/unavailable rather than fabricating coordinates
+  const [currentLocation, setCurrentLocationState] = useState<OfficerLocationFix | null>(null);
+  const [locationStatus, setLocationStatus] = useState<LocationFixStatus>('acquiring');
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [locationTimestamp, setLocationTimestamp] = useState<number | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const latestLocationRef = React.useRef<OfficerLocationFix | null>(null);
   const lastLivePushRef = React.useRef<number>(0);
+
+  const setCurrentLocation = React.useCallback((loc: OfficerLocationFix) => {
+    const now = loc.timestamp ?? Date.now();
+    const normalized: OfficerLocationFix = {
+      ...loc,
+      accuracy: loc.accuracy ?? null,
+      timestamp: now,
+      isReal: loc.isReal ?? true
+    };
+    latestLocationRef.current = normalized;
+    setCurrentLocationState(normalized);
+    setLocationAccuracy(normalized.accuracy ?? null);
+    setLocationTimestamp(now);
+    setLocationStatus('live');
+    setLocationError(null);
+  }, []);
 
   // Watch real GPS position using HTML5 Geolocation API and push live updates
   useEffect(() => {
-    if (typeof window === 'undefined' || !navigator.geolocation) return;
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setLocationStatus('unavailable');
+      setLocationError('Geolocation API unavailable on this device.');
+      return;
+    }
 
     let watchId: number;
 
     const updateRealCoords = (position: GeolocationPosition) => {
-      const nextLoc = {
+      const now = position.timestamp || Date.now();
+      const acc = typeof position.coords.accuracy === 'number' && Number.isFinite(position.coords.accuracy)
+        ? position.coords.accuracy
+        : null;
+      const nextLoc: OfficerLocationFix = {
         lat: position.coords.latitude,
         lng: position.coords.longitude,
         heading: position.coords.heading || 0,
+        accuracy: acc,
+        timestamp: now,
         isReal: true
       };
       latestLocationRef.current = nextLoc;
-      setCurrentLocation(nextLoc);
+      setCurrentLocationState(nextLoc);
+      setLocationAccuracy(acc);
+      setLocationTimestamp(now);
+      setLocationStatus('live');
+      setLocationError(null);
 
       // Push live GPS update immediately (throttled to max 1 update / 2s)
-      const now = Date.now();
-      if (user && user.role === 'officer' && now - lastLivePushRef.current >= 2000) {
-        lastLivePushRef.current = now;
+      const pushTs = Date.now();
+      if (user && user.role === 'officer' && pushTs - lastLivePushRef.current >= 2000) {
+        lastLivePushRef.current = pushTs;
         clientCommunicationEngine.sendLocation(
           user.id,
           user.battery,
@@ -73,35 +123,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             lng: nextLoc.lng,
             heading: nextLoc.heading,
             speed: position.coords.speed ?? 0,
-            accuracy: position.coords.accuracy ?? 10
+            accuracy: acc ?? 10
           }
         );
       }
     };
 
-    // Immediate one-time request for fast initial fix
+    const handleGeoError = (err: GeolocationPositionError) => {
+      console.warn('[AppContext] GPS fix warning:', err.message);
+      setLocationError(err.message || 'Location permission denied or signal unavailable.');
+      if (err.code === 1) {
+        setLocationStatus('denied');
+      } else if (!latestLocationRef.current) {
+        setLocationStatus('unavailable');
+      } else {
+        setLocationStatus('stale');
+      }
+    };
+
     navigator.geolocation.getCurrentPosition(
       updateRealCoords,
-      (err) => {
-        console.warn('[AppContext] Initial GPS fix failed, using district fallback:', err.message);
-        const fallback = latestLocationRef.current || {
-          lat: 17.6868,
-          lng: 83.2185,
-          heading: 0,
-          isReal: false
-        };
-        latestLocationRef.current = fallback;
-        setCurrentLocation(prev => prev || fallback);
-      },
+      handleGeoError,
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
     );
 
-    // Continuous watch for real-time location updates
     watchId = navigator.geolocation.watchPosition(
       updateRealCoords,
-      (err) => {
-        console.warn('[AppContext] Geolocation watch warning:', err.message);
-      },
+      handleGeoError,
       {
         enableHighAccuracy: true,
         timeout: 10000,
@@ -109,12 +157,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     );
 
+    const staleCheckTimer = setInterval(() => {
+      const last = latestLocationRef.current?.timestamp;
+      if (last && Date.now() - last > 60_000) {
+        setLocationStatus(prev => (prev === 'live' ? 'stale' : prev));
+      }
+    }, 15000);
+
     return () => {
+      clearInterval(staleCheckTimer);
       if (watchId !== undefined) {
         navigator.geolocation.clearWatch(watchId);
       }
     };
-  }, [user?.id, user?.role]);
+  }, [user?.id, user?.role, isOnline]);
 
   // Track IndexedDB queue size and trigger periodic synchronization scans
   useEffect(() => {
@@ -200,7 +256,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const sendPing = () => {
       const loc = latestLocationRef.current;
-      if (!loc) return;
+      const isFreshRealFix = Boolean(loc && loc.isReal !== false);
 
       lastLivePushRef.current = Date.now();
       clientCommunicationEngine.sendLocation(
@@ -208,13 +264,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         user.battery,
         user.status,
         isOnline ? 'LTE/Wi-Fi' : 'Offline local mesh',
-        {
-          lat: loc.lat,
-          lng: loc.lng,
-          heading: loc.heading || 0,
-          speed: 0,
-          accuracy: loc.isReal ? 10 : 50
-        }
+        isFreshRealFix && loc
+          ? {
+              lat: loc.lat,
+              lng: loc.lng,
+              heading: loc.heading || 0,
+              speed: 0,
+              accuracy: loc.accuracy ?? 10
+            }
+          : undefined
       );
     };
 
@@ -262,8 +320,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const triggerLocalSOS = async () => {
     if (!user) return;
-    const lat = currentLocation?.lat || 16.7106;
-    const lng = currentLocation?.lng || 81.0952;
+    const lat = currentLocation?.lat ?? null;
+    const lng = currentLocation?.lng ?? null;
     await clientCommunicationEngine.sendSOS(user.id, lat, lng);
   };
 
@@ -280,7 +338,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clearAlerts,
       triggerLocalSOS,
       currentLocation,
-      setCurrentLocation
+      setCurrentLocation,
+      locationStatus,
+      locationAccuracy,
+      locationTimestamp,
+      locationError
     }}>
       {children}
     </AppContext.Provider>

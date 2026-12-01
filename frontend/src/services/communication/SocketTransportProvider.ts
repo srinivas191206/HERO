@@ -19,6 +19,7 @@ const getBackendUrl = () => {
 export class SocketTransportProvider implements ITransport {
   private socket: Socket | null = null;
   private connected = false;
+  private hasConnectedOnce = false;
   private serverUrl: string;
 
   constructor(serverUrl?: string) {
@@ -34,17 +35,24 @@ export class SocketTransportProvider implements ITransport {
     console.log(`[SocketTransport] Connecting to command node at: ${this.serverUrl}`);
     this.socket = io(this.serverUrl, {
       auth: { token: authToken },
-      reconnectionAttempts: 10,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 2000,
-      timeout: 5000
+      reconnectionDelayMax: 30000,
+      randomizationFactor: 0.4,
+      timeout: 7000
     });
 
     this.socket.on('connect', () => {
+      const isReconnect = this.hasConnectedOnce;
+      this.hasConnectedOnce = true;
       console.log('[SocketTransport] WebSocket link established.');
       this.connected = true;
 
       this.socket?.emit('register', { userId, role, teamId });
       clientEventBus.publish('network:online');
+      if (isReconnect) {
+        clientEventBus.publish('socket:reconnected');
+      }
     });
 
     this.socket.on('disconnect', () => {
@@ -148,7 +156,7 @@ export class SocketTransportProvider implements ITransport {
       localDb.cachedOfficers.update(data.officerId, { status: 'Emergency' }).catch(() => {});
     });
 
-    // Listen for incoming evidence broadcasts
+    // Listen for incoming evidence broadcasts and delivery ACKs
     this.socket.on('evidence:receive', async (ev: any) => {
       console.log(`[SocketTransport] Received evidence from ${ev.officerId}`);
       await localDb.cachedEvidence.put({
@@ -156,6 +164,17 @@ export class SocketTransportProvider implements ITransport {
         syncStatus: 'delivered'
       });
       clientEventBus.publish('evidence:received', ev);
+    });
+
+    this.socket.on('evidence:ack', async (ack: { id?: string; status: string; hash?: string; hashVerified?: boolean; error?: string }) => {
+      if (ack?.id) {
+        await localDb.cachedEvidence.update(ack.id, {
+          syncStatus: ack.status === 'delivered' ? 'delivered' : 'failed',
+          ...(ack.hash ? { hash: ack.hash } : {}),
+          ...(typeof ack.hashVerified === 'boolean' ? { hashVerified: ack.hashVerified } : {})
+        });
+      }
+      clientEventBus.publish('evidence:ack', ack);
     });
 
     // Listen for telemetry updates (Dispatcher visual tracking)
@@ -228,6 +247,55 @@ export class SocketTransportProvider implements ITransport {
     this.socket.on('sos:escalated', (data: any) => {
       clientEventBus.publish('sos:escalated', data);
       clientEventBus.publish('incident:updated', data);
+    });
+
+    // Unified Event, Lifecycle, Verification, Dispatch Assignment & Timeline broadcasts
+    this.socket.on('sos:received', (data: any) => {
+      clientEventBus.publish('sos:received', data);
+    });
+
+    this.socket.on('event:received', (data: any) => {
+      clientEventBus.publish('event:received', data);
+    });
+
+    this.socket.on('event:updated', (data: any) => {
+      clientEventBus.publish('event:updated', data);
+    });
+
+    this.socket.on('incident:acknowledged', (data: any) => {
+      clientEventBus.publish('incident:acknowledged', data);
+    });
+
+    this.socket.on('verification:updated', (data: any) => {
+      clientEventBus.publish('verification:updated', data);
+    });
+
+    this.socket.on('assignment:created', (data: any) => {
+      clientEventBus.publish('assignment:created', data);
+    });
+
+    this.socket.on('assignment:updated', (data: any) => {
+      clientEventBus.publish('assignment:updated', data);
+    });
+
+    this.socket.on('timeline:updated', (data: any) => {
+      clientEventBus.publish('timeline:updated', data);
+    });
+
+    this.socket.on('escalation:created', (data: any) => {
+      clientEventBus.publish('escalation:created', data);
+    });
+
+    this.socket.on('escalation:updated', (data: any) => {
+      clientEventBus.publish('escalation:updated', data);
+    });
+
+    this.socket.on('city:settings_updated', (data: any) => {
+      clientEventBus.publish('city:settings_updated', data);
+    });
+
+    this.socket.on('city:users_updated', (data: any) => {
+      clientEventBus.publish('city:users_updated', data);
     });
   }
 }

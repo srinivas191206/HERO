@@ -17,12 +17,35 @@ const getLocalIPs = () => {
   return ips;
 };
 
+// Security headers applied to all routes for the Next.js dev server.
+// Note: for the static export (output: 'export'), headers are served by
+// the Capacitor/Electron shell or a reverse-proxy; they are defined here
+// so a next dev or next start serving layer also sends them.
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    // Allow camera/microphone/geolocation for the police field app features
+    value: "camera=self, microphone=self, geolocation=self",
+  },
+];
+
 const nextConfig: NextConfig = {
   output: 'export',
   images: {
     unoptimized: true,
   },
   allowedDevOrigins: getLocalIPs(),
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: securityHeaders,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

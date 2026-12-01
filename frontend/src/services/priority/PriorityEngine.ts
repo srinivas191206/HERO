@@ -58,6 +58,12 @@ export class PriorityEngine {
           if (type === 'message' && item.type === 'message') {
             return item.payload.id === payload.id;
           }
+          if (type === 'evidence' && item.type === 'evidence') {
+            return (
+              item.payload?.id === payload?.id ||
+              (payload?.idempotencyKey && item.payload?.idempotencyKey === payload.idempotencyKey)
+            );
+          }
           return false;
         });
 
@@ -177,6 +183,9 @@ export class PriorityEngine {
         
         if (item.type === 'message') {
           await localDb.cachedMessages.update(item.payload.id, { syncStatus: 'failed' });
+        } else if (item.type === 'evidence') {
+          await localDb.cachedEvidence.update(item.payload.id, { syncStatus: 'failed' });
+          clientEventBus.publish('evidence:failed', { id: item.payload.id });
         }
       } else {
         // Return to pending, increment retry count

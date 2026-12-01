@@ -6,18 +6,18 @@ import { OfflineIndicator } from '@/components/OfflineIndicator';
 import { EmergencyHelplines } from '@/components/EmergencyHelplines';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useOfflineQueue } from '@/hooks/useOfflineQueue';
-import { useLocation } from '@/hooks/useLocation';
+import { useLocation, type LocationStatus } from '@/hooks/useLocation';
 import { useEmergencyContacts } from '@/hooks/useEmergencyContacts';
 import { useSensors } from '@/hooks/useSensors';
 import SosSms from '@/plugins/SosSmsPlugin';
-import type { EmergencyTrigger, EmergencyEvent } from '@/types/emergency';
+import type { EmergencyTrigger, EmergencyEvent, SafeWalkDeliveryState } from '@/types/emergency';
 import { toast } from 'sonner';
-import { Users, Radio, Battery, Gauge, ShieldCheck, Square } from 'lucide-react';
+import { Users, Radio, Battery, Gauge, ShieldCheck, Square, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Geolocation } from '@capacitor/geolocation';
 import { getHeroGatewayNumber } from '@/config/heroConfig';
-import { formatHeroSosPayload, formatHeroStopPayload } from '@/utils/heroProtocol';
-import { resolveCitizenPhone, sendHeroSosHttpPing } from '@/services/heroSosRelay';
+import { buildSosIdempotencyKey, formatHeroSosPayload, formatHeroStopPayload } from '@/utils/heroProtocol';
+import { getOrCreateCitizenDeviceId, resolveCitizenPhone, sendHeroSosHttpPing } from '@/services/heroSosRelay';
 
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { App } from '@capacitor/app';
@@ -35,10 +35,17 @@ interface ActiveSosSession {
   alertId: string;
   trigger: EmergencyTrigger;
   userPhone: string;
+  initialIdempotencyKey: string;
   startedAt: number;
   lastPingAt: number;
   pingCount: number;
-  lastChannel: 'HTTPS Direct' | 'Gateway SMS';
+  lastChannel: 'HTTPS Direct' | 'Gateway SMS' | 'Offline Queue';
+  deliveryState: SafeWalkDeliveryState;
+  httpsConfirmed: boolean;
+  smsSubmitted: boolean;
+  backendIncidentId?: string;
+  routingStatus?: string;
+  lastError?: string | null;
 }
 
 const Home = () => {
@@ -57,18 +64,26 @@ const Home = () => {
   const [isStoppingSos, setIsStoppingSos] = useState(false);
 
   const isOnline = useOnlineStatus();
-  const { pendingCount, addToQueue } = useOfflineQueue();
-  const { latitude, longitude, getGoogleMapsLink, hasLocation } = useLocation();
+  const { pendingCount, queue, upsertQueueItem, recordAttemptOutcome, removeFromQueue } = useOfflineQueue();
+  const drainingQueueRef = useRef<boolean>(false);
+  const { latitude, longitude, accuracy, locationStatus, getGoogleMapsLink, hasLocation } = useLocation();
   const { contacts, hasMinimumContacts } = useEmergencyContacts();
   const sensors = useSensors();
 
-  const latestCoordsRef = useRef<{ lat: number | null; lng: number | null }>({
+  const latestCoordsRef = useRef<{
+    lat: number | null;
+    lng: number | null;
+    accuracy: number | null;
+    locationStatus: LocationStatus;
+  }>({
     lat: latitude,
-    lng: longitude
+    lng: longitude,
+    accuracy,
+    locationStatus
   });
   useEffect(() => {
-    latestCoordsRef.current = { lat: latitude, lng: longitude };
-  }, [latitude, longitude]);
+    latestCoordsRef.current = { lat: latitude, lng: longitude, accuracy, locationStatus };
+  }, [latitude, longitude, accuracy, locationStatus]);
 
   const isOnlineRef = useRef<boolean>(isOnline);
   useEffect(() => {
@@ -127,6 +142,81 @@ const Home = () => {
   const activeAlertTrigger = activeSos?.trigger;
   const activeAlertPhone = activeSos?.userPhone;
 
+  // Automatic retry / drain of queued HTTPS SOS payloads with mutex & bounded exponential backoff
+  useEffect(() => {
+    if (!isOnline || queue.length === 0) return;
+    let cancelled = false;
+
+    const drainQueuedSos = async () => {
+      if (drainingQueueRef.current) return;
+      drainingQueueRef.current = true;
+      try {
+        const now = Date.now();
+        const citizenDeviceId = getOrCreateCitizenDeviceId();
+        for (const item of queue) {
+          if (cancelled) break;
+          if (item.status !== 'pending' && item.status !== 'failed' && item.status !== 'unknown') continue;
+          if (typeof item.nextRetryAt === 'number' && item.nextRetryAt > now) continue;
+
+          const tsMs = item.capturedAtMs || Date.parse(item.timestamp) || Date.now();
+          const idemKey =
+            item.idempotencyKey ||
+            buildSosIdempotencyKey(item.id, item.sosStatus || 'ping', tsMs, 'retry');
+          const res = await sendHeroSosHttpPing({
+            alertId: item.id,
+            lat: item.latitude,
+            lng: item.longitude,
+            trigger: item.trigger,
+            userPhone: item.userPhone || 'anonymous',
+            timestamp: tsMs,
+            capturedAt: tsMs,
+            status: item.sosStatus || 'ping',
+            idempotencyKey: idemKey,
+            locationAccuracy: item.locationAccuracy ?? null,
+            locationStatus: (item.locationStatus as LocationStatus) || 'unavailable',
+            citizenDeviceId
+          });
+
+          if (res.ok && res.acknowledged) {
+            removeFromQueue(item.id, item.idempotencyKey);
+            setActiveSos(prev =>
+              prev && prev.alertId === item.id
+                ? {
+                    ...prev,
+                    httpsConfirmed: true,
+                    deliveryState: 'backend_received',
+                    lastChannel: 'HTTPS Direct',
+                    backendIncidentId: res.incidentId || prev.backendIncidentId,
+                    routingStatus: res.routingStatus || prev.routingStatus,
+                    lastError: null
+                  }
+                : prev
+            );
+          } else if (res.conflict) {
+            removeFromQueue(item.id, item.idempotencyKey);
+          } else {
+            recordAttemptOutcome(item.id, item.idempotencyKey, {
+              status: res.outcomeUnknown ? 'unknown' : 'failed',
+              deliveryState: res.outcomeUnknown ? 'unknown' : 'failed',
+              error: res.error || 'Delivery unconfirmed; queued for safe retry'
+            });
+          }
+        }
+      } finally {
+        drainingQueueRef.current = false;
+      }
+    };
+
+    void drainQueuedSos();
+    const retryTicker = setInterval(() => {
+      if (isOnlineRef.current) void drainQueuedSos();
+    }, 6000);
+    return () => {
+      cancelled = true;
+      clearInterval(retryTicker);
+    };
+  }, [isOnline, queue, recordAttemptOutcome, removeFromQueue]);
+
   // Continuous 30-second location tracking loop (HTTPS if online, Gateway-only SMS if offline)
   useEffect(() => {
     if (!activeAlertId || !activeAlertTrigger || !activeAlertPhone) return;
@@ -134,6 +224,8 @@ const Home = () => {
     const sendPeriodicPing = async () => {
       let currentLat = latestCoordsRef.current.lat;
       let currentLng = latestCoordsRef.current.lng;
+      let currentAccuracy = latestCoordsRef.current.accuracy;
+      let currentLocStatus = latestCoordsRef.current.locationStatus;
 
       try {
         const fresh = await Geolocation.getCurrentPosition({
@@ -142,14 +234,26 @@ const Home = () => {
         });
         currentLat = fresh.coords.latitude;
         currentLng = fresh.coords.longitude;
-        latestCoordsRef.current = { lat: currentLat, lng: currentLng };
+        currentAccuracy = typeof fresh.coords.accuracy === 'number' ? fresh.coords.accuracy : null;
+        currentLocStatus = currentAccuracy != null && currentAccuracy > 100 ? 'inaccurate' : 'available';
+        latestCoordsRef.current = {
+          lat: currentLat,
+          lng: currentLng,
+          accuracy: currentAccuracy,
+          locationStatus: currentLocStatus
+        };
       } catch {
-        // Fallback to latest watched position in latestCoordsRef
+        // Fallback to latest watched position or explicit missing-location status
       }
 
-      const unixTs = Math.floor(Date.now() / 1000);
+      const nowMs = Date.now();
+      const unixTs = Math.floor(nowMs / 1000);
+      const pingIdemKey = buildSosIdempotencyKey(activeAlertId, 'ping', unixTs, 'track');
       const gatewayNumber = getHeroGatewayNumber();
-      let deliveredChannel: 'HTTPS Direct' | 'Gateway SMS' = 'Gateway SMS';
+      let smsOk = false;
+      let httpOk = false;
+      let nextDeliveryState: SafeWalkDeliveryState = 'awaiting_backend_confirmation';
+      let lastChannel: 'HTTPS Direct' | 'Gateway SMS' | 'Offline Queue' = 'Offline Queue';
 
       // Always transmit 30s live GPS update via SMS to the HERO Receiver number (+919704915150)
       if (SosSms && gatewayNumber) {
@@ -161,12 +265,19 @@ const Home = () => {
           userPhone: activeAlertPhone,
           unixTimestamp: unixTs
         });
-        await SosSms.sendEmergencySms({
-          phoneNumbers: [gatewayNumber],
-          message: smsPayload,
-          alertId: activeAlertId,
-          isGatewayUpdate: true
-        }).catch(err => console.warn('Gateway SMS 30s update failed:', err));
+        try {
+          await SosSms.sendEmergencySms({
+            phoneNumbers: [gatewayNumber],
+            message: smsPayload,
+            alertId: activeAlertId,
+            isGatewayUpdate: true
+          });
+          smsOk = true;
+          lastChannel = 'Gateway SMS';
+          nextDeliveryState = 'submitted_to_sms';
+        } catch (err) {
+          console.warn('Gateway SMS 30s update failed:', err);
+        }
       }
 
       // Also mirror live GPS update over HTTPS when mobile data / Wi-Fi is available
@@ -177,11 +288,17 @@ const Home = () => {
           lng: currentLng,
           trigger: activeAlertTrigger,
           userPhone: activeAlertPhone,
-          timestamp: unixTs,
-          status: 'ping'
+          timestamp: nowMs,
+          capturedAt: nowMs,
+          status: 'ping',
+          idempotencyKey: pingIdemKey,
+          locationAccuracy: currentAccuracy,
+          locationStatus: currentLocStatus
         });
-        if (httpRes.ok) {
-          deliveredChannel = 'HTTPS Direct';
+        if (httpRes.ok && httpRes.acknowledged) {
+          httpOk = true;
+          lastChannel = 'HTTPS Direct';
+          nextDeliveryState = 'backend_received';
         }
       }
 
@@ -189,9 +306,12 @@ const Home = () => {
         prev && prev.alertId === activeAlertId
           ? {
               ...prev,
-              lastPingAt: Date.now(),
+              lastPingAt: nowMs,
               pingCount: prev.pingCount + 1,
-              lastChannel: deliveredChannel
+              lastChannel,
+              httpsConfirmed: prev.httpsConfirmed || httpOk,
+              smsSubmitted: prev.smsSubmitted || smsOk,
+              deliveryState: prev.httpsConfirmed || httpOk ? 'backend_received' : nextDeliveryState
             }
           : prev
       );
@@ -273,7 +393,6 @@ const Home = () => {
     const userName = session?.user?.user_metadata?.full_name || 'A Safety Net User';
     const userPhone = await resolveCitizenPhone(session?.user?.phone);
     const alertId = crypto.randomUUID();
-    const unixTimestamp = Math.floor(Date.now() / 1000);
     const gatewayNumber = getHeroGatewayNumber();
 
     // Start Voice Recording evidence
@@ -309,19 +428,31 @@ const Home = () => {
       console.error('Voice recording failed to start:', e);
     }
 
+    const capturedNowMs = Date.now();
+    const unixTimestamp = Math.floor(capturedNowMs / 1000);
+    const initialIdempotencyKey = buildSosIdempotencyKey(alertId, 'ping', unixTimestamp, 'init');
+
     const event: EmergencyEvent = {
       id: alertId,
       userId,
+      userPhone,
       trigger: currentTrigger,
       latitude,
       longitude,
-      timestamp: new Date().toISOString(),
+      locationAccuracy: accuracy,
+      locationStatus,
+      timestamp: new Date(capturedNowMs).toISOString(),
+      capturedAtMs: capturedNowMs,
+      idempotencyKey: initialIdempotencyKey,
+      sosStatus: 'ping',
+      retryCount: 0,
+      deliveryState: 'sending',
       status: 'pending',
       offlineQueued: !isOnline,
-      message: `🆘 [HELP NEEDED] - Safety Net Alert!\n${userName} is in an emergency.\n\n📍 Live Location: ${getGoogleMapsLink() || 'Location unavailable'}\n\n🕒 Time: ${new Date().toLocaleString()}`,
+      message: `🆘 [HELP NEEDED] - Safety Net Alert!\n${userName} is in an emergency.\n\n📍 Live Location: ${getGoogleMapsLink() || `Location ${locationStatus}`}\n\n🕒 Time: ${new Date(capturedNowMs).toLocaleString()}`,
       logEntries: [
         {
-          timestamp: new Date().toISOString(),
+          timestamp: new Date(capturedNowMs).toISOString(),
           latitude,
           longitude,
           event: `SOS Triggered via ${currentTrigger} (Alert ID: ${alertId})`
@@ -343,7 +474,7 @@ const Home = () => {
 
     try {
       const phoneNumbers = (contacts || []).map(c => c.phone.replace(/\s/g, '')).filter(Boolean);
-      toast.loading('Initiating Dual SOS Protocol (Contacts + HERO Command)...');
+      toast.loading('SOS prepared & sending...');
 
       // 1. Initial human-readable SMS to ALL selected personal contacts (initial dispatch only)
       if (phoneNumbers.length > 0 && SosSms) {
@@ -355,18 +486,28 @@ const Home = () => {
         }).catch(err => console.error('Contacts SMS dispatch warning:', err));
       }
 
-      // 2. Always send compact HERO-SOS SMS (<= 160 chars) to HERO Receiver number (+919704915150)
-      let initialChannel: 'HTTPS Direct' | 'Gateway SMS' = 'Gateway SMS';
+      // 2. Transmit compact HERO-SOS SMS (<= 160 chars) to HERO Receiver number (+919704915150)
+      let smsSubmitted = false;
       if (SosSms && gatewayNumber) {
-        await SosSms.sendEmergencySms({
-          phoneNumbers: [gatewayNumber],
-          message: gatewayPayload,
-          alertId,
-          isGatewayUpdate: false
-        }).catch(err => console.error('Gateway SMS dispatch warning:', err));
+        try {
+          await SosSms.sendEmergencySms({
+            phoneNumbers: [gatewayNumber],
+            message: gatewayPayload,
+            alertId,
+            isGatewayUpdate: false
+          });
+          smsSubmitted = true;
+        } catch (err) {
+          console.error('Gateway SMS dispatch warning:', err);
+        }
       }
 
-      // 3. Also transmit HTTPS beacon in parallel when online
+      // 3. Transmit HTTPS beacon directly when online & evaluate actual backend acknowledgement
+      let httpsConfirmed = false;
+      let backendIncidentId: string | undefined;
+      let routingStatus: string | undefined;
+      let lastError: string | null = null;
+
       if (isOnline) {
         const httpRes = await sendHeroSosHttpPing({
           alertId,
@@ -374,42 +515,127 @@ const Home = () => {
           lng: longitude,
           trigger: currentTrigger,
           userPhone,
-          timestamp: unixTimestamp,
-          status: 'ping'
+          timestamp: capturedNowMs,
+          capturedAt: capturedNowMs,
+          status: 'ping',
+          idempotencyKey: initialIdempotencyKey,
+          locationAccuracy: accuracy,
+          locationStatus
         });
-        if (httpRes.ok) {
-          initialChannel = 'HTTPS Direct';
+        if (httpRes.ok && httpRes.acknowledged) {
+          httpsConfirmed = true;
+          backendIncidentId = httpRes.incidentId;
+          routingStatus = httpRes.routingStatus;
+        } else {
+          lastError = httpRes.error || 'Awaiting backend confirmation';
+          if (!httpRes.conflict) {
+            upsertQueueItem({ ...event, status: 'pending', deliveryState: 'awaiting_backend_confirmation', lastError });
+          }
         }
+      } else {
+        upsertQueueItem({
+          ...event,
+          status: 'pending',
+          deliveryState: smsSubmitted ? 'submitted_to_sms' : 'awaiting_backend_confirmation',
+          lastError: 'Offline — queued for automatic HTTPS sync'
+        });
       }
+
+      const finalDeliveryState: SafeWalkDeliveryState = httpsConfirmed
+        ? 'backend_received'
+        : smsSubmitted
+          ? 'submitted_to_sms'
+          : isOnline
+            ? 'failed'
+            : 'awaiting_backend_confirmation';
+
+      const initialChannel: 'HTTPS Direct' | 'Gateway SMS' | 'Offline Queue' = httpsConfirmed
+        ? 'HTTPS Direct'
+        : smsSubmitted
+          ? 'Gateway SMS'
+          : 'Offline Queue';
 
       setActiveSos({
         alertId,
         trigger: currentTrigger,
         userPhone,
-        startedAt: Date.now(),
-        lastPingAt: Date.now(),
+        initialIdempotencyKey,
+        startedAt: capturedNowMs,
+        lastPingAt: capturedNowMs,
         pingCount: 1,
-        lastChannel: initialChannel
+        lastChannel: initialChannel,
+        deliveryState: finalDeliveryState,
+        httpsConfirmed,
+        smsSubmitted,
+        backendIncidentId,
+        routingStatus,
+        lastError
       });
 
       toast.dismiss();
-      toast.success(
-        `SOS active! Initial SMS sent & 30s HERO tracking started via ${initialChannel}.`
-      );
+      if (httpsConfirmed) {
+        toast.success('Received by HERO backend. Live 30s location tracking active.');
+      } else if (smsSubmitted) {
+        toast.info('Submitted to device SMS service — awaiting HERO backend confirmation.');
+      } else {
+        toast.error('Direct delivery failed or offline — SOS queued for automatic retry.');
+      }
     } catch (error: unknown) {
       console.error('Alert System Error:', error);
       toast.dismiss();
-      toast.error(`Alert Error: ${error instanceof Error ? error.message : 'Unknown'}`);
-      if (!isOnline) addToQueue(event);
+      const msg = error instanceof Error ? error.message : 'Unknown error';
+      toast.error(`Delivery failed: ${msg}`);
+      upsertQueueItem({ ...event, status: 'failed', deliveryState: 'failed', lastError: msg });
     } finally {
       setIsSending(false);
     }
-  }, [currentTrigger, latitude, longitude, isOnline, getGoogleMapsLink, addToQueue, contacts, isSending]);
+  }, [currentTrigger, latitude, longitude, accuracy, locationStatus, isOnline, getGoogleMapsLink, upsertQueueItem, contacts, isSending]);
+
+  const handleManualRetryDelivery = useCallback(async () => {
+    if (!activeSos) return;
+    const nowMs = Date.now();
+    const res = await sendHeroSosHttpPing({
+      alertId: activeSos.alertId,
+      lat: latestCoordsRef.current.lat,
+      lng: latestCoordsRef.current.lng,
+      trigger: activeSos.trigger,
+      userPhone: activeSos.userPhone,
+      timestamp: activeSos.startedAt,
+      capturedAt: activeSos.startedAt,
+      status: 'ping',
+      idempotencyKey: activeSos.initialIdempotencyKey,
+      locationAccuracy: latestCoordsRef.current.accuracy,
+      locationStatus: latestCoordsRef.current.locationStatus
+    });
+    if (res.ok && res.acknowledged) {
+      removeFromQueue(activeSos.alertId, activeSos.initialIdempotencyKey);
+      setActiveSos(prev =>
+        prev
+          ? {
+              ...prev,
+              httpsConfirmed: true,
+              deliveryState: 'backend_received',
+              lastChannel: 'HTTPS Direct',
+              lastPingAt: nowMs,
+              backendIncidentId: res.incidentId || prev.backendIncidentId,
+              routingStatus: res.routingStatus || prev.routingStatus,
+              lastError: null
+            }
+          : prev
+      );
+      toast.success('Received by HERO backend.');
+    } else {
+      setActiveSos(prev => (prev ? { ...prev, lastError: res.error || 'Retry failed' } : prev));
+      toast.error(`Retry pending: ${res.error || 'Backend unreachable'}`);
+    }
+  }, [activeSos, removeFromQueue]);
 
   const handleStopSos = useCallback(async () => {
     if (!activeSos || isStoppingSos) return;
     setIsStoppingSos(true);
-    const stopUnix = Math.floor(Date.now() / 1000);
+    const stopNowMs = Date.now();
+    const stopUnix = Math.floor(stopNowMs / 1000);
+    const stopIdemKey = buildSosIdempotencyKey(activeSos.alertId, 'stop', stopUnix, 'safe');
     const gatewayNumber = getHeroGatewayNumber();
     const stopPayload = formatHeroStopPayload({
       alertId: activeSos.alertId,
@@ -425,33 +651,71 @@ const Home = () => {
           lng: latestCoordsRef.current.lng,
           trigger: activeSos.trigger,
           userPhone: activeSos.userPhone,
-          timestamp: stopUnix,
-          status: 'stop'
+          timestamp: stopNowMs,
+          capturedAt: stopNowMs,
+          status: 'stop',
+          idempotencyKey: stopIdemKey,
+          locationAccuracy: latestCoordsRef.current.accuracy,
+          locationStatus: latestCoordsRef.current.locationStatus
         });
-        stoppedViaHttp = res.ok;
+        stoppedViaHttp = res.ok && res.acknowledged;
       }
 
+      if (!stoppedViaHttp) {
+        upsertQueueItem({
+          id: activeSos.alertId,
+          userId: 'citizen',
+          userPhone: activeSos.userPhone,
+          trigger: activeSos.trigger,
+          latitude: latestCoordsRef.current.lat,
+          longitude: latestCoordsRef.current.lng,
+          locationAccuracy: latestCoordsRef.current.accuracy,
+          locationStatus: latestCoordsRef.current.locationStatus,
+          timestamp: new Date(stopNowMs).toISOString(),
+          capturedAtMs: stopNowMs,
+          idempotencyKey: stopIdemKey,
+          sosStatus: 'stop',
+          deliveryState: 'awaiting_backend_confirmation',
+          status: 'pending',
+          offlineQueued: true,
+          message: stopPayload
+        });
+      }
+
+      let smsStopSent = false;
       if (SosSms?.stopEmergencyService) {
-        await SosSms.stopEmergencyService({
-          alertId: activeSos.alertId,
-          gatewayNumber,
-          stopMessage: stopPayload
-        }).catch(() => {});
+        try {
+          await SosSms.stopEmergencyService({
+            alertId: activeSos.alertId,
+            gatewayNumber,
+            stopMessage: stopPayload
+          });
+          smsStopSent = true;
+        } catch {}
       } else if (SosSms) {
-        await SosSms.sendEmergencySms({
-          phoneNumbers: [gatewayNumber],
-          message: stopPayload,
-          alertId: activeSos.alertId,
-          isGatewayUpdate: true
-        }).catch(() => {});
+        try {
+          await SosSms.sendEmergencySms({
+            phoneNumbers: [gatewayNumber],
+            message: stopPayload,
+            alertId: activeSos.alertId,
+            isGatewayUpdate: true
+          });
+          smsStopSent = true;
+        } catch {}
       }
 
       setActiveSos(null);
-      toast.success('SOS tracking stopped. HERO Command has been notified you marked Safe.');
+      if (stoppedViaHttp) {
+        toast.success('Safe signal received by HERO backend.');
+      } else if (smsStopSent) {
+        toast.info('Stop SMS submitted — awaiting backend confirmation.');
+      } else {
+        toast.warning('Tracking stopped locally; Safe signal queued to sync when online.');
+      }
     } finally {
       setIsStoppingSos(false);
     }
-  }, [activeSos, isStoppingSos]);
+  }, [activeSos, isStoppingSos, upsertQueueItem]);
 
   return (
     <div className="flex flex-col bg-background min-h-full">
@@ -539,8 +803,24 @@ const Home = () => {
                 <span className="font-bold text-foreground">{activeSos.alertId.slice(0, 12)}…</span>
               </div>
               <div className="flex justify-between">
-                <span>Route Mode:</span>
-                <span className="font-bold text-foreground">{activeSos.lastChannel}</span>
+                <span>Delivery Status:</span>
+                <span className="font-bold text-foreground">
+                  {activeSos.httpsConfirmed
+                    ? 'Received by HERO backend'
+                    : activeSos.smsSubmitted
+                      ? 'Submitted via SMS (Awaiting Ack)'
+                      : activeSos.deliveryState === 'unknown'
+                        ? 'Outcome Unknown (Retry Queued)'
+                        : activeSos.deliveryState === 'failed'
+                          ? 'Delivery Failed (Queued)'
+                          : 'Awaiting Confirmation'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>GPS State:</span>
+                <span className="font-bold text-foreground">
+                  {hasLocation ? `${locationStatus} (${accuracy ? `${Math.round(accuracy)}m` : 'GPS'})` : locationStatus}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Last Ping:</span>
@@ -549,6 +829,17 @@ const Home = () => {
                 </span>
               </div>
             </div>
+
+            {!activeSos.httpsConfirmed && (
+              <button
+                type="button"
+                onClick={handleManualRetryDelivery}
+                className="w-full py-2 px-3 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-200 font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Retry Backend Delivery
+              </button>
+            )}
 
             <button
               type="button"

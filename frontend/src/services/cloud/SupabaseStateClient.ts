@@ -169,18 +169,18 @@ export class SupabaseStateClient {
     }
 
     const profileRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/users?auth_user_id=eq.${encodeURIComponent(authUserId)}&select=id,badge_number,name,role,status,battery,team_id,district_id`,
+      `${SUPABASE_URL}/rest/v1/users?auth_user_id=eq.${encodeURIComponent(authUserId)}&select=id,badge_number,name,role,status,battery,team_id,district_id,city_id,police_station_id`,
       { headers: this.headers(accessToken) }
     );
 
     if (!profileRes.ok) {
-      throw new Error('Failed to load State Admin profile from Supabase.');
+      throw new Error('Failed to load user profile from Supabase.');
     }
 
     const profiles = await profileRes.json();
     const row = profiles?.[0];
     if (!row) {
-      throw new Error('Account authenticated, but not linked as state_admin in public.users. Run supabase/seed.sql first.');
+      throw new Error('Account authenticated, but not linked in public.users. Run supabase/seed.sql first.');
     }
 
     const user: User = {
@@ -192,8 +192,10 @@ export class SupabaseStateClient {
       battery: row.battery ?? 100,
       teamId: row.team_id,
       districtId: row.district_id,
-      districtName: 'Andhra Pradesh State HQ',
-      districtCode: 'STATE'
+      cityId: row.city_id ?? null,
+      policeStationId: row.police_station_id ?? null,
+      districtName: row.role === 'state_admin' ? 'Andhra Pradesh State HQ' : undefined,
+      districtCode: row.role === 'state_admin' ? 'STATE' : undefined
     };
 
     return { token: accessToken, user };

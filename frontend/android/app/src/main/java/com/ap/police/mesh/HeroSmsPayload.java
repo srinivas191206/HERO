@@ -417,6 +417,11 @@ public class HeroSmsPayload {
         body.put("timestamp", timestampMs);
         body.put("capturedAt", capturedAtMs);
         body.put("status", packetType);
+        boolean isStructuredSafeWalk = rawPayload != null
+                && (rawPayload.startsWith("HERO-SOS|") || rawPayload.startsWith("HERO-STOP|"));
+        body.put("sourceApp", isStructuredSafeWalk ? "safewalk" : "hero_receiver_capture");
+        body.put("transport", "native_sms");
+        body.put("emergencyType", trigger);
         if (idempotencyKey != null && !idempotencyKey.isEmpty()) {
             body.put("idempotencyKey", idempotencyKey);
         }

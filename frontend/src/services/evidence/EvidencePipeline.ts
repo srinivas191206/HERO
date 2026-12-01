@@ -1,5 +1,6 @@
 import { localDb } from '../queue/OfflineDatabase';
 import { clientPriorityEngine } from '../priority/PriorityEngine';
+import { clientEventBus } from '../events/EventBus';
 import { Evidence } from '../../types';
 import { safeRandomUUID } from '../../utils/uuid';
 
@@ -73,47 +74,89 @@ export class EvidencePipeline {
     incidentId: string | null,
     description: string,
     rawBase64Image: string,
-    gps: { latitude: number; longitude: number } | null
+    gps: { latitude: number; longitude: number } | null,
+    options?: {
+      assignmentId?: string | null;
+      idempotencyKey?: string;
+    }
   ): Promise<Evidence> {
     console.log('[EvidencePipeline] Starting image compression...');
-    
-    // 1. Compress Image
+
     const compressedImage = await compressImage(rawBase64Image);
-    
-    // 2. Compute SHA-256 checksum for integrity check
+
     console.log('[EvidencePipeline] Computing cryptographic integrity hash...');
     const hash = await generateSha256(compressedImage);
 
-    // 3. Construct Evidence Model
     const evidenceId = safeRandomUUID();
+    const idempotencyKey = options?.idempotencyKey || evidenceId;
     const timestamp = Date.now();
 
     const evidence: Evidence = {
       id: evidenceId,
       officerId,
       incidentId,
+      assignmentId: options?.assignmentId ?? null,
+      idempotencyKey,
       description,
-      filePath: compressedImage, // Simulating file storage inline as compressed base64
+      filePath: compressedImage,
       hash,
       locationLat: gps?.latitude ?? null,
       locationLng: gps?.longitude ?? null,
-      timestamp
+      timestamp,
+      syncStatus: 'queued'
     };
 
-    // 4. Save to local Dexie Cache for immediate offline display
-    await localDb.cachedEvidence.put({
-      ...evidence,
-      syncStatus: 'queued'
-    });
+    await localDb.cachedEvidence.put(evidence);
 
-    // 5. Enqueue into Priority Queue (Priority 7 = Evidence Upload)
-    await clientPriorityEngine.enqueue(
-      'evidence',
-      7,
-      evidence
-    );
+    await clientPriorityEngine.enqueue('evidence', 7, evidence, idempotencyKey);
 
     console.log(`[EvidencePipeline] Completed. Evidence registered. ID: ${evidenceId}, SHA-256: ${hash}`);
     return evidence;
+  }
+
+  static async uploadViaRest(
+    evidence: Evidence,
+    backendUrl: string,
+    token: string
+  ): Promise<{ ok: boolean; evidence?: Evidence; error?: string }> {
+    try {
+      const res = await fetch(`${backendUrl}/api/evidence`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          id: evidence.id,
+          incidentId: evidence.incidentId,
+          assignmentId: evidence.assignmentId ?? null,
+          idempotencyKey: evidence.idempotencyKey || evidence.id,
+          description: evidence.description,
+          filePath: evidence.filePath,
+          hash: evidence.hash,
+          locationLat: evidence.locationLat,
+          locationLng: evidence.locationLng,
+          timestamp: evidence.timestamp
+        })
+      });
+
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        await localDb.cachedEvidence.update(evidence.id, { syncStatus: 'failed' });
+        clientEventBus.publish('evidence:failed', { id: evidence.id, error: body?.error || 'Upload rejected' });
+        return { ok: false, error: body?.error || `HTTP ${res.status}` };
+      }
+
+      const delivered: Evidence = {
+        ...evidence,
+        ...(body?.evidence || {}),
+        syncStatus: 'delivered'
+      };
+      await localDb.cachedEvidence.put(delivered);
+      clientEventBus.publish('evidence:synced', { id: evidence.id, evidence: delivered });
+      return { ok: true, evidence: delivered };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Network unavailable' };
+    }
   }
 }

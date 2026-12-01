@@ -17,18 +17,23 @@ export default function FullScreenExplorer3DPage() {
     const qDist = params.get('district') || '';
     const qLat = parseFloat(params.get('lat') || '');
     const qLng = parseFloat(params.get('lng') || '');
-    const qSelect = params.get('select') || '';
+    const qSelect = params.get('select') || params.get('name') || '';
     const qFloor = params.get('floor') || 'all';
 
     if (qDist) {
       setSelectedDistrict(qDist);
     }
-    if ((!Number.isNaN(qLat) && !Number.isNaN(qLng)) || qSelect) {
+    const hasCoords =
+      !Number.isNaN(qLat) &&
+      !Number.isNaN(qLng) &&
+      (Math.abs(qLat) >= 0.0001 || Math.abs(qLng) >= 0.0001);
+    const matched = qDist ? matchApDistrict(qDist) : null;
+    if (hasCoords || qSelect) {
       setPendingFlyTo({
         name: qSelect || qDist || 'Target Structure',
         query: qSelect || undefined,
-        lat: !Number.isNaN(qLat) ? qLat : 17.08799,
-        lng: !Number.isNaN(qLng) ? qLng : 82.06686,
+        lat: hasCoords ? qLat : (matched?.centerLat ?? 17.08799),
+        lng: hasCoords ? qLng : (matched?.centerLng ?? 82.06686),
         floor: qFloor,
         districtName: qDist || undefined
       });

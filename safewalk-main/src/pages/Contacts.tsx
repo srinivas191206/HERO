@@ -60,7 +60,7 @@ const Contacts = () => {
       {/* Header */}
       <header className="px-5 pt-6 pb-4 border-b border-border/10 bg-background/60 backdrop-blur-xl sticky top-0 z-50">
         <div className="flex items-center gap-4">
-          <Link to="/" className="p-2 -ml-2 rounded-xl hover:bg-secondary/50 transition-colors">
+          <Link to="/" aria-label="Back to SafeWalk Home" className="p-2 -ml-2 rounded-xl hover:bg-secondary/50 transition-colors">
             <ArrowLeft className="w-6 h-6" />
           </Link>
           <div>

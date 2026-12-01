@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import http from 'http';
 import os from 'os';
 import fs from 'fs';
@@ -41,24 +43,67 @@ export function createHeroApp() {
 
   const app = express();
 
-  app.use(cors({
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+  // SEC-04: HTTP security headers via helmet (CSP disabled — API-only server with no HTML output)
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
   }));
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
+  // SEC-03: CORS origin allowlist from env var (defaults to known local origins in development)
+  const allowedOrigins: string[] = process.env.HERO_ALLOWED_ORIGINS
+    ? process.env.HERO_ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
+    : ['http://localhost:3000', 'http://localhost:5001', 'capacitor://localhost', 'http://localhost'];
+
+  app.use(cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. Capacitor native webview, Electron, curl tools, mobile apps)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      // In non-production, also allow any localhost or LAN origin for development convenience
+      if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(origin)) {
+        return callback(null, true);
+      }
+      callback(new Error(`CORS: origin '${origin}' is not permitted.`));
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-hero-gateway-key']
+  }));
+
   app.use(express.json({ limit: '10mb' }));
+
+  // SEC-02: Global rate limiter — 300 requests per 15 minutes per IP (lenient for ops tools)
+  const globalLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests. Please try again later.' }
+  });
+  app.use('/api', globalLimiter);
+
+  // SEC-02: Strict login rate limiter — 10 attempts per 15 minutes per IP
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many login attempts. Please try again in 15 minutes.' }
+  });
+  app.use('/api/auth/login', loginLimiter);
 
   app.use('/api/auth', authRoutes);
   app.use('/api', apiRoutes);
 
+  // SEC-05: /health returns only minimal non-operational data — no districtId, LAN IPs or sync status
   app.get('/health', (req, res) => {
-    const activeDistrictId = getActiveDistrictId();
     res.json({
       status: 'Operational',
-      mode: 'District Command Node',
-      districtId: activeDistrictId,
-      lanIPs: getLanIPs(),
-      syncStatus: CloudSyncService.getStatus(activeDistrictId),
       timestamp: Date.now()
     });
   });

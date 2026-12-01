@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  buildSosIdempotencyKey,
   formatHeroSosPayload,
   formatHeroStopPayload,
+  hasUsableParsedCoords,
   parseHeroSmsPayload
 } from '../utils/heroProtocol';
 
@@ -73,5 +75,26 @@ describe('HERO SMS SOS Protocol Formatting & Parsing', () => {
     expect(parseHeroSmsPayload('Hi Mom, reached college safely')).toBeNull();
     expect(parseHeroSmsPayload('HERO-SOS|bad|lat|lng|manual|+91|123')).toBeNull();
     expect(parseHeroSmsPayload('OTP is 482910 for bank login')).toBeNull();
+  });
+
+  it('preserves deterministic idempotency keys and flags missing GPS frames safely', () => {
+    const k1 = buildSosIdempotencyKey('sw-uuid-1', 'ping', 1795885000, 'init');
+    const k2 = buildSosIdempotencyKey('sw-uuid-1', 'ping', 1795885000000, 'init');
+    expect(k1).toBe(k2);
+    expect(buildSosIdempotencyKey('sw-uuid-2', 'ping', 1795885000, 'init')).not.toBe(k1);
+
+    const noGpsFrame = formatHeroSosPayload({
+      alertId: 'sw-uuid-nogps',
+      lat: null,
+      lng: null,
+      trigger: 'manual',
+      userPhone: '+919876543210',
+      unixTimestamp: 1795885000
+    });
+    const parsed = parseHeroSmsPayload(noGpsFrame);
+    expect(parsed?.type).toBe('ping');
+    if (parsed?.type === 'ping') {
+      expect(hasUsableParsedCoords(parsed.lat, parsed.lng)).toBe(false);
+    }
   });
 });

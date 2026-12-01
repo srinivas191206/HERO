@@ -627,11 +627,54 @@ public class HeroSosQueueDb extends SQLiteOpenHelper {
     }
 
     public synchronized void recoverStuckForwardingItems() {
+        recoverStuckForwardingItems(false);
+    }
+
+    public synchronized void recoverStuckForwardingItems(boolean includeRecentOnBoot) {
         SQLiteDatabase db = getWritableDatabase();
-        long staleBefore = System.currentTimeMillis() - 60000L;
-        db.execSQL(
-                "UPDATE " + TABLE_QUEUE + " SET delivery_status = ?, next_retry_at = 0 WHERE delivery_status = ? AND created_at < ?",
-                new Object[] { STATUS_RETRY_PENDING, STATUS_FORWARDING, staleBefore });
+        if (includeRecentOnBoot) {
+            db.execSQL(
+                    "UPDATE " + TABLE_QUEUE + " SET delivery_status = ?, next_retry_at = 0, last_error = COALESCE(last_error, ?) WHERE delivery_status = ?",
+                    new Object[] { STATUS_RETRY_PENDING, "Recovered interrupted forward on restart (outcome unknown)", STATUS_FORWARDING });
+            db.execSQL(
+                    "UPDATE " + TABLE_INBOX + " SET delivery_status = ? WHERE delivery_status = ?",
+                    new Object[] { STATUS_RETRY_PENDING, STATUS_FORWARDING });
+        } else {
+            long staleBefore = System.currentTimeMillis() - 60000L;
+            db.execSQL(
+                    "UPDATE " + TABLE_QUEUE + " SET delivery_status = ?, next_retry_at = 0 WHERE delivery_status = ? AND created_at < ?",
+                    new Object[] { STATUS_RETRY_PENDING, STATUS_FORWARDING, staleBefore });
+        }
+    }
+
+    /**
+     * Bounded retention policy: prunes ONLY backend-acknowledged FORWARDED rows older than 7 days
+     * or beyond 250 acknowledged entries. Never deletes unacknowledged or failed items.
+     */
+    public synchronized int pruneConfirmedHistory() {
+        SQLiteDatabase db = getWritableDatabase();
+        long sevenDaysAgo = System.currentTimeMillis() - (7L * 24L * 60L * 60L * 1000L);
+        int deletedOld = db.delete(
+                TABLE_QUEUE,
+                "delivery_status = ? AND acknowledged_at IS NOT NULL AND acknowledged_at < ?",
+                new String[] { STATUS_FORWARDED, String.valueOf(sevenDaysAgo) });
+        int deletedExcess = 0;
+        Cursor cnt = db.rawQuery(
+                "SELECT COUNT(*) FROM " + TABLE_QUEUE + " WHERE delivery_status = ?",
+                new String[] { STATUS_FORWARDED });
+        try {
+            if (cnt.moveToFirst() && cnt.getInt(0) > 250) {
+                db.execSQL(
+                        "DELETE FROM " + TABLE_QUEUE + " WHERE id IN ("
+                                + "SELECT id FROM " + TABLE_QUEUE + " WHERE delivery_status = ? "
+                                + "ORDER BY id DESC LIMIT -1 OFFSET 250)",
+                        new Object[] { STATUS_FORWARDED });
+                deletedExcess = cnt.getInt(0) - 250;
+            }
+        } finally {
+            cnt.close();
+        }
+        return deletedOld + Math.max(0, deletedExcess);
     }
 
     public synchronized List<QueuedItem> getPendingBatch(int limit) {

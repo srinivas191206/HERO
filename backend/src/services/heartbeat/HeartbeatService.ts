@@ -26,12 +26,29 @@ export class HeartbeatService {
       
       if (!user) return;
 
-      // Update user heartbeat, battery, and status
-      // If client status is 'Offline' but we just got a heartbeat, force it to 'Available' or what they send
-      let nextStatus = packet.status;
+      // Preserve server-derived assignment states ('Assigned' / 'Busy' / 'Emergency') if periodic heartbeat
+      // only echoes default 'Available'/'Patrolling', and clear Offline/Lost Connection on reconnect.
+      let nextStatus = packet.status || user.status || 'Available';
       if (user.status === 'Lost Connection' || user.status === 'Offline') {
-        nextStatus = 'Available';
+        const activeMission = db
+          .prepare(
+            `SELECT status FROM dispatch_assignments
+             WHERE assignee_type = 'officer' AND assignee_id = ?
+               AND status IN ('pending', 'assigned', 'acknowledged', 'en_route', 'on_scene', 'assistance_provided')
+             LIMIT 1`
+          )
+          .get(packet.userId) as { status: string } | undefined;
+        if (activeMission) {
+          nextStatus = ['en_route', 'on_scene', 'assistance_provided'].includes(activeMission.status) ? 'Busy' : 'Assigned';
+        } else {
+          nextStatus = packet.status && !['Offline', 'Lost Connection'].includes(packet.status) ? packet.status : 'Available';
+        }
         AuditService.log(packet.userId, `Reconnected: Heartbeat restored for ${user.name}`);
+      } else if (
+        (user.status === 'Assigned' || user.status === 'Busy' || user.status === 'Emergency') &&
+        (nextStatus === 'Available' || nextStatus === 'Patrolling')
+      ) {
+        nextStatus = user.status;
       }
 
       const update = db.prepare(`
@@ -41,8 +58,14 @@ export class HeartbeatService {
       `);
       update.run(now, packet.battery, nextStatus, packet.userId);
 
-      // If location is provided, log it in GPS logs
-      if (packet.location) {
+      // Only log authentic coordinates when lat/lng are finite numbers
+      if (
+        packet.location &&
+        typeof packet.location.lat === 'number' &&
+        Number.isFinite(packet.location.lat) &&
+        typeof packet.location.lng === 'number' &&
+        Number.isFinite(packet.location.lng)
+      ) {
         const { lat, lng, heading, speed, accuracy } = packet.location;
         const gpsId = crypto.randomUUID();
         const insertGps = db.prepare(`
@@ -57,7 +80,7 @@ export class HeartbeatService {
           heading ?? null,
           speed ?? null,
           packet.battery,
-          accuracy ?? null,
+          typeof accuracy === 'number' && Number.isFinite(accuracy) ? accuracy : null,
           packet.networkQuality,
           now
         );

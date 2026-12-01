@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start -p 3005",
     "lint": "eslint",
-    "test": "tsc --rootDir src --target es2022 --module commonjs --moduleResolution node --esModuleInterop --outDir /tmp/hero-fe-test src/utils/sosTrailUtils.ts src/utils/apDistricts.ts src/utils/offlineMapUtils.ts && node --test tests/sosTrailUtils.test.mjs",
+    "test": "tsc --rootDir src --target es2022 --module commonjs --moduleResolution node --esModuleInterop --outDir /tmp/hero-fe-test src/utils/sosTrailUtils.ts src/utils/apDistricts.ts src/utils/offlineMapUtils.ts src/utils/mapGeoUtils.ts src/utils/gisAnalysisUtils.ts src/services/mission/MissionOfflineQueue.ts src/services/sync/SyncClient.ts src/utils/uuid.ts && node --test tests/*.test.mjs",
     "electron:start": "electron .",
     "electron:offline": "npm run build && electron .",
     "electron:package": "electron-packager . EluruPoliceCommandCenter --platform=darwin --arch=x64 --out=dist/ --overwrite --ignore=\"(dist|\\\\.next/cache|android|\\\\.git)\" --extend-info=mac-info.plist"

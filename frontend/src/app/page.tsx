@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../context/AuthContext';
+import { getDefaultRouteForRole } from '../auth/permissions';
 import HeroSmsGateway from '../plugins/HeroSmsGatewayPlugin';
 
 export default function Home() {
@@ -34,14 +35,8 @@ export default function Home() {
       } else if (isNativeAndroid) {
         // Mobile Police APK only enters mobile /officer app — Web Admin/Command portals stay desktop web-only
         router.replace('/officer');
-      } else if (user?.role === 'state_admin') {
-        router.replace('/admin');
-      } else if (user?.role === 'dispatcher') {
-        router.replace('/command');
-      } else if (user?.role === 'station_commander') {
-        router.replace('/station');
       } else {
-        router.replace('/officer');
+        router.replace(getDefaultRouteForRole(user?.role));
       }
     };
 

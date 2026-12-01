@@ -6,6 +6,7 @@ import { SocketTransportProvider } from '../services/communication/SocketTranspo
 import { clientCommunicationEngine } from '../services/communication/CommunicationEngine';
 import { clientEventBus } from '../services/events/EventBus';
 import { SupabaseStateClient } from '../services/cloud/SupabaseStateClient';
+import { SyncClient } from '../services/sync/SyncClient';
 
 const getBackendUrl = () => {
   if (typeof window !== 'undefined') {
@@ -64,9 +65,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 localStorage.removeItem('tactical_user');
                 localStorage.removeItem('hero_auth_mode');
                 localStorage.removeItem('hero_refresh_token');
+                await SyncClient.clearAllLocalOperationalCaches();
                 return;
               }
               activeToken = refreshed;
+            } else if (resolvedMode === 'local' && SyncClient.isLocalJwtExpired(savedToken)) {
+              localStorage.removeItem('tactical_token');
+              localStorage.removeItem('tactical_user');
+              localStorage.removeItem('hero_auth_mode');
+              await SyncClient.clearAllLocalOperationalCaches();
+              return;
             }
 
             setToken(activeToken);
@@ -74,6 +82,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setAuthMode(resolvedMode);
 
             if (resolvedMode === 'local') {
+              const check = await SyncClient.revalidateSessionWithBackend(getBackendUrl(), activeToken);
+              if (!check.valid && check.unauthorized) {
+                localStorage.removeItem('tactical_token');
+                localStorage.removeItem('tactical_user');
+                localStorage.removeItem('hero_auth_mode');
+                await SyncClient.clearAllLocalOperationalCaches();
+                setToken(null);
+                setUser(null);
+                return;
+              }
               const transport = new SocketTransportProvider();
               transport.connect(parsedUser.id, parsedUser.role, parsedUser.teamId, activeToken);
               clientCommunicationEngine.setTransport(transport);
@@ -149,6 +167,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const { token: receivedToken, user: receivedUser } = data;
 
+      const previousUserId = user?.id;
+      if (previousUserId && previousUserId !== receivedUser.id) {
+        await SyncClient.clearAllLocalOperationalCaches();
+      }
+
       try {
         localStorage.setItem('tactical_token', receivedToken);
         localStorage.setItem('tactical_user', JSON.stringify(receivedUser));
@@ -202,6 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (e) {
         console.warn('LocalStorage clear blocked in this browser context:', e);
       }
+      await SyncClient.clearAllLocalOperationalCaches();
       setToken(null);
       setUser(null);
       setAuthMode('local');

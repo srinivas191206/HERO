@@ -57,6 +57,7 @@ public class HeroSmsRelayService extends Service {
     public static final String KEY_RELAYED_COUNT = "relayed_count";
     public static final String KEY_LAST_ERROR = "last_error";
     public static final String KEY_MIN_SCAN_TS = "min_scan_ts_ms";
+    public static final String KEY_DEVICE_ID = "receiver_device_id";
 
     private static final String DEFAULT_BACKEND_URL = "http://localhost:5001";
     private static final String DEFAULT_GATEWAY_KEY = "hero-gateway-dev-key";
@@ -105,6 +106,9 @@ public class HeroSmsRelayService extends Service {
         super.onCreate();
         executor = Executors.newSingleThreadExecutor();
         mainHandler = new Handler(Looper.getMainLooper());
+        HeroSosQueueDb queueDb = HeroSosQueueDb.getInstance(this);
+        queueDb.recoverStuckForwardingItems(true);
+        queueDb.pruneConfirmedHistory();
         createNotificationChannel();
         registerNetworkMonitor();
         mainHandler.postDelayed(periodicFlushRunnable, 15000L);
@@ -250,20 +254,25 @@ public class HeroSmsRelayService extends Service {
                     String lastErr = "";
 
                     // 1. Primary HERO Backend API (/api/incidents/sos-ping — supports LAN IP or USB adb reverse localhost:5001)
+                    String deviceId = getOrCreateDeviceId(prefs);
+                    boolean conflictRejected = false;
                     if (!backendUrl.isEmpty()) {
-                        HttpAckResult lanAck = postJsonForAck(endpoint, payloadJson.toString(), "x-hero-gateway-key", gatewayKey, null);
+                        HttpAckResult lanAck = postJsonForAck(endpoint, payloadJson.toString(), "x-hero-gateway-key", gatewayKey, deviceId);
                         if (lanAck.acknowledged) {
                             acknowledged = true;
                             if (lanAck.incidentId != null && !lanAck.incidentId.isEmpty()) {
                                 ackIncidentId = lanAck.incidentId;
                             }
+                        } else if (lanAck.httpCode == 409) {
+                            conflictRejected = true;
+                            lastErr = "HTTP 409 Conflict (original incident preserved)";
                         } else if (!backendUrl.contains("localhost") && !backendUrl.contains("127.0.0.1")) {
                             lastErr = lanAck.httpCode > 0 ? "Backend HTTP " + lanAck.httpCode : "Backend unreachable";
                         }
                     }
 
                     // 2. State Cloud authenticated REST upsert (works over 4G/5G whenever admin session token is active)
-                    if (!acknowledged && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
+                    if (!conflictRejected && !acknowledged && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
                         HttpAckResult restAck = pushToSupabaseAuthenticatedRest(cloudUrl, cloudAnonKey, cloudToken, payloadJson);
                         if (restAck.acknowledged) {
                             acknowledged = true;
@@ -276,7 +285,7 @@ public class HeroSmsRelayService extends Service {
                     }
 
                     // 3. State Cloud public RPC fallback (ingest_safewalk_sos)
-                    if (!acknowledged && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
+                    if (!conflictRejected && !acknowledged && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
                         HttpAckResult cloudAck = pushToSupabaseRpc(cloudUrl, cloudAnonKey, gatewayKey, payloadJson);
                         if (cloudAck.acknowledged) {
                             acknowledged = true;
@@ -290,6 +299,7 @@ public class HeroSmsRelayService extends Service {
 
                     if (acknowledged) {
                         db.markQueueItemForwarded(item.id, item.alertId, ackIncidentId);
+                        db.pruneConfirmedHistory();
                         deliveredThisRun++;
                         prefs.edit()
                                 .putInt(KEY_RELAYED_COUNT, prefs.getInt(KEY_RELAYED_COUNT, 0) + 1)
@@ -299,7 +309,7 @@ public class HeroSmsRelayService extends Service {
                     } else {
                         int nextRetry = item.retryCount + 1;
                         long backoffMs = Math.min(300_000L, 15_000L * (1L << Math.min(nextRetry - 1, 4)));
-                        boolean permanentFail = nextRetry >= 12;
+                        boolean permanentFail = conflictRejected || nextRetry >= 12;
                         db.markQueueItemRetry(
                                 item.id,
                                 item.alertId,
@@ -466,7 +476,17 @@ public class HeroSmsRelayService extends Service {
         }
     }
 
-    private static HttpAckResult postJsonForAck(String endpoint, String jsonBody, String hdrName, String hdrVal, String prefer) {
+    private static String getOrCreateDeviceId(SharedPreferences prefs) {
+        String existing = prefs.getString(KEY_DEVICE_ID, "");
+        if (existing != null && !existing.trim().isEmpty()) {
+            return existing.trim();
+        }
+        String generated = "rx_and_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        prefs.edit().putString(KEY_DEVICE_ID, generated).apply();
+        return generated;
+    }
+
+    private static HttpAckResult postJsonForAck(String endpoint, String jsonBody, String hdrName, String hdrVal, String deviceId) {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(endpoint);
@@ -477,7 +497,7 @@ public class HeroSmsRelayService extends Service {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             if (hdrName != null && hdrVal != null) conn.setRequestProperty(hdrName, hdrVal);
-            if (prefer != null) conn.setRequestProperty("Prefer", prefer);
+            if (deviceId != null && !deviceId.isEmpty()) conn.setRequestProperty("x-hero-device-id", deviceId);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
             }

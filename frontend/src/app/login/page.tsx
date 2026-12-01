@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../../context/AuthContext';
+import { getDefaultRouteForRole } from '../../auth/permissions';
 import { SupabaseStateClient } from '../../services/cloud/SupabaseStateClient';
 import HeroSmsGateway from '../../plugins/HeroSmsGatewayPlugin';
 import { AP_DISTRICTS } from '../../utils/apDistricts';
@@ -300,15 +301,7 @@ export default function LoginPage() {
     }
 
     if (isAuthenticated && user) {
-      if (user.role === 'state_admin') {
-        router.replace('/admin');
-      } else if (user.role === 'dispatcher') {
-        router.replace('/command');
-      } else if (user.role === 'station_commander') {
-        router.replace('/station');
-      } else {
-        router.replace('/officer');
-      }
+      router.replace(getDefaultRouteForRole(user.role));
     }
   }, [isAuthenticated, user, router]);
 
@@ -351,15 +344,7 @@ export default function LoginPage() {
         return;
       }
 
-      if (loggedInUser.role === 'state_admin') {
-        router.push('/admin');
-      } else if (loggedInUser.role === 'dispatcher') {
-        router.push('/command');
-      } else if (loggedInUser.role === 'station_commander') {
-        router.push('/station');
-      } else {
-        router.push('/officer');
-      }
+      router.push(getDefaultRouteForRole(loggedInUser.role));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Invalid credentials or passcode.');
     }
@@ -397,15 +382,7 @@ export default function LoginPage() {
     setPin(presetPin);
     try {
       const loggedInUser = await login(presetBadge, presetPin);
-      if (loggedInUser.role === 'state_admin') {
-        router.push('/admin');
-      } else if (loggedInUser.role === 'dispatcher') {
-        router.push('/command');
-      } else if (loggedInUser.role === 'station_commander') {
-        router.push('/station');
-      } else {
-        router.push('/officer');
-      }
+      router.push(getDefaultRouteForRole(loggedInUser.role));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Preset authentication failed.');
     }

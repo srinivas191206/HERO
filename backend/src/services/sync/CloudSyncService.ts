@@ -91,19 +91,47 @@ export class CloudSyncService {
     entityType: CloudSyncQueueItem['entityType'],
     entityId: string,
     districtId: string,
-    payload: unknown
+    payload: unknown,
+    options?: {
+      operationId?: string;
+      operationType?: string;
+      sourceApp?: string;
+      actorId?: string | null;
+      idempotencyKey?: string;
+      baseVersion?: number | null;
+      currentVersion?: number | null;
+    }
   ): void {
     try {
+      const now = Date.now();
+      const opId = options?.operationId || crypto.randomUUID();
+      const idemKey = options?.idempotencyKey || `${entityType}:${entityId}:${now}`;
+      const pObj = payload && typeof payload === 'object' ? (payload as Record<string, any>) : {};
+      const currentVer =
+        options?.currentVersion ??
+        (typeof pObj.updatedAt === 'number' ? pObj.updatedAt : typeof pObj.timestamp === 'number' ? pObj.timestamp : now);
+
       db.prepare(`
-        INSERT INTO cloud_sync_queue (id, entity_type, entity_id, district_id, payload, status, retry_count, created_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', 0, ?)
+        INSERT INTO cloud_sync_queue (
+          id, operation_id, operation_type, source_app, actor_id, entity_type, entity_id, district_id,
+          payload, status, sync_status, idempotency_key, base_version, current_version, retry_count, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'cloud_sync_pending', ?, ?, ?, 0, ?, ?)
       `).run(
-        crypto.randomUUID(),
+        opId,
+        opId,
+        options?.operationType || 'upsert',
+        options?.sourceApp || 'backend',
+        options?.actorId || null,
         entityType,
         entityId,
         districtId,
         JSON.stringify(payload),
-        Date.now()
+        idemKey,
+        options?.baseVersion ?? null,
+        currentVer,
+        now,
+        now
       );
     } catch (error) {
       console.error('[CloudSyncService] Failed to enqueue sync item:', error);
@@ -121,6 +149,20 @@ export class CloudSyncService {
       WHERE district_id = ?
     `).get(targetDistrict) as { pendingCount: number | null; failedCount: number | null; syncedCount: number | null };
 
+    const conflictRow = db.prepare(`
+      SELECT COUNT(*) as conflictCount
+      FROM sync_conflicts
+      WHERE district_id = ? AND resolution_status = 'pending'
+    `).get(targetDistrict) as { conflictCount: number } | undefined;
+
+    const checkpoint = db.prepare(`
+      SELECT last_synced_at as lastSyncedAt, cursor_version as cursorVersion, updated_at as updatedAt
+      FROM sync_checkpoints
+      WHERE scope_key = ?
+    `).get(`cloud:district:${targetDistrict}`) as
+      | { lastSyncedAt: number; cursorVersion: number; updatedAt: number }
+      | undefined;
+
     const district = db.prepare(`
       SELECT id, code, name, status, last_sync_at as lastSyncAt
       FROM districts WHERE id = ?
@@ -133,10 +175,12 @@ export class CloudSyncService {
       districtName: district?.name || targetDistrict,
       districtCode: district?.code || 'UNK',
       districtStatus: district?.status || 'offline',
-      lastSyncAt: district?.lastSyncAt || null,
+      lastSyncAt: district?.lastSyncAt || checkpoint?.lastSyncedAt || null,
+      cloudCheckpointAt: checkpoint?.lastSyncedAt || district?.lastSyncAt || null,
       pendingCount: counts?.pendingCount || 0,
       failedCount: counts?.failedCount || 0,
       syncedCount: counts?.syncedCount || 0,
+      conflictCount: conflictRow?.conflictCount || 0,
       cloudConfigured: config.configured,
       linkOnline: Boolean(this.lastReachableCache?.ok && district?.status === 'online'),
       cloudReachable: Boolean(this.lastReachableCache?.ok),
@@ -391,16 +435,22 @@ export class CloudSyncService {
     }
 
     this.isSyncing = true;
+    let pendingItems: CloudSyncQueueItem[] = [];
 
     try {
-      const pendingItems = db.prepare(`
-        SELECT id, entity_type as entityType, entity_id as entityId, district_id as districtId,
-               payload, status, retry_count as retryCount, created_at as createdAt
+      const nowEpoch = Date.now();
+      pendingItems = db.prepare(`
+        SELECT id, operation_id as operationId, operation_type as operationType, source_app as sourceApp,
+               actor_id as actorId, entity_type as entityType, entity_id as entityId, district_id as districtId,
+               payload, status, sync_status as syncStatus, idempotency_key as idempotencyKey,
+               base_version as baseVersion, current_version as currentVersion,
+               retry_count as retryCount, created_at as createdAt
         FROM cloud_sync_queue
-        WHERE district_id = ? AND status = 'pending' AND retry_count < 10
+        WHERE district_id = ? AND status = 'pending' AND retry_count < 12
+          AND (next_retry_at IS NULL OR next_retry_at <= ?)
         ORDER BY created_at ASC
         LIMIT 100
-      `).all(targetDistrict) as CloudSyncQueueItem[];
+      `).all(targetDistrict, nowEpoch) as CloudSyncQueueItem[];
 
       // Include current officer telemetry snapshot so State portal sees accurate force availability
       const officers = db.prepare(`
@@ -503,120 +553,302 @@ export class CloudSyncService {
           ]);
         }
 
-        const incidentRows: any[] = [];
-        const messageRows: any[] = [];
-        const evidenceRows: any[] = [];
-        const auditRows: any[] = [];
-        const stationRows: any[] = [];
-        const facilityRows: any[] = [];
+        const incidentRows: Array<{ qId: string; row: any }> = [];
+        const eventRows: Array<{ qId: string; row: any }> = [];
+        const assignmentRows: Array<{ qId: string; row: any }> = [];
+        const verificationRows: Array<{ qId: string; row: any }> = [];
+        const escalationRows: Array<{ qId: string; row: any }> = [];
+        const messageRows: Array<{ qId: string; row: any }> = [];
+        const evidenceRows: Array<{ qId: string; row: any }> = [];
+        const auditRows: Array<{ qId: string; row: any }> = [];
+        const stationRows: Array<{ qId: string; row: any }> = [];
+        const facilityRows: Array<{ qId: string; row: any }> = [];
+        const unhandledIds: string[] = [];
 
         for (const item of pendingItems) {
           const p = JSON.parse(item.payload);
           if (item.entityType === 'incident') {
             incidentRows.push({
-              id: p.id,
-              district_id: targetDistrict,
-              police_station_id: p.policeStationId ?? null,
-              police_station_name: p.policeStationName ?? null,
-              title: p.title,
-              description: p.description ?? '',
-              priority: p.priority,
-              status: p.status,
-              location_lat: p.locationLat ?? null,
-              location_lng: p.locationLng ?? null,
-              reporter_id: p.reporterId,
-              assignee_id: p.assigneeId ?? null,
-              timestamp: p.timestamp,
-              timeline: typeof p.timeline === 'string' ? JSON.parse(p.timeline) : p.timeline || []
+              qId: item.id,
+              row: {
+                id: p.id,
+                reference_number: p.referenceNumber ?? null,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                city_name: p.cityName ?? null,
+                police_station_id: p.policeStationId ?? null,
+                police_station_name: p.policeStationName ?? null,
+                title: p.title,
+                description: p.description ?? '',
+                priority: p.priority,
+                status: p.status,
+                lifecycle_state: p.lifecycleState ?? 'received',
+                urgency: p.urgency ?? 'high',
+                confidence: p.confidence ?? 'unknown',
+                delivery_status: p.deliveryStatus ?? 'backend_received',
+                location_lat: p.locationLat ?? null,
+                location_lng: p.locationLng ?? null,
+                location_accuracy: p.locationAccuracy ?? null,
+                location_timestamp: p.locationTimestamp ?? null,
+                reporter_id: p.reporterId,
+                assignee_id: p.assigneeId ?? null,
+                assigned_team_id: p.assignedTeamId ?? null,
+                ping_count: p.pingCount ?? 1,
+                call_attempts: p.callAttempts ?? 0,
+                verification_status: p.verificationStatus ?? 'pending_call',
+                escalated_at: p.escalatedAt ?? null,
+                merged_into_incident_id: p.mergedIntoIncidentId ?? null,
+                timestamp: p.timestamp,
+                updated_at: p.updatedAt ?? nowTs,
+                resolved_at: p.resolvedAt ?? null,
+                closed_at: p.closedAt ?? null,
+                timeline: typeof p.timeline === 'string' ? JSON.parse(p.timeline || '[]') : p.timeline || []
+              }
+            });
+          } else if (item.entityType === 'event') {
+            eventRows.push({
+              qId: item.id,
+              row: {
+                id: p.id,
+                idempotency_key: p.idempotencyKey ?? null,
+                source_type: p.sourceType,
+                source_event_id: p.sourceEventId ?? null,
+                sender_device_id: p.senderDeviceId ?? null,
+                sender_phone: p.senderPhone ?? null,
+                reporter_id: p.reporterId ?? null,
+                incident_id: p.incidentId ?? null,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                city_name: p.cityName ?? null,
+                police_station_id: p.policeStationId ?? null,
+                police_station_name: p.policeStationName ?? null,
+                event_type: p.eventType,
+                title: p.title ?? null,
+                description: p.description ?? null,
+                lat: p.lat ?? null,
+                lng: p.lng ?? null,
+                location_accuracy: p.locationAccuracy ?? null,
+                location_timestamp: p.locationTimestamp ?? null,
+                urgency_hint: p.urgencyHint ?? null,
+                confidence_hint: p.confidenceHint ?? null,
+                delivery_status: p.deliveryStatus ?? 'backend_received',
+                delivery_attempts: p.deliveryAttempts ?? 1,
+                correlation_status: p.correlationStatus ?? 'unlinked',
+                correlation_reason: p.correlationReason ?? null,
+                payload_json: p.payloadJson ?? null,
+                occurred_at: p.occurredAt,
+                received_at: p.receivedAt,
+                acknowledged_at: p.acknowledgedAt ?? null,
+                created_by: p.createdBy ?? null
+              }
+            });
+          } else if (item.entityType === 'assignment') {
+            assignmentRows.push({
+              qId: item.id,
+              row: {
+                id: p.id,
+                incident_id: p.incidentId,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                city_name: p.cityName ?? null,
+                police_station_id: p.policeStationId ?? null,
+                police_station_name: p.policeStationName ?? null,
+                assignee_type: p.assigneeType,
+                assignee_id: p.assigneeId,
+                assignee_name: p.assigneeName ?? null,
+                assigned_by: p.assignedBy,
+                assigned_by_role: p.assignedByRole ?? null,
+                status: p.status,
+                priority: p.priority ?? 'P1',
+                notes: p.notes ?? null,
+                assigned_at: p.assignedAt,
+                acknowledged_at: p.acknowledgedAt ?? null,
+                en_route_at: p.enRouteAt ?? null,
+                on_scene_at: p.onSceneAt ?? null,
+                completed_at: p.completedAt ?? null,
+                updated_at: p.updatedAt ?? nowTs,
+                metadata: p.metadata ?? null
+              }
+            });
+          } else if (item.entityType === 'verification') {
+            verificationRows.push({
+              qId: item.id,
+              row: {
+                id: p.id,
+                incident_id: p.incidentId,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                police_station_id: p.policeStationId ?? null,
+                action: p.action,
+                previous_confidence: p.previousConfidence ?? null,
+                new_confidence: p.newConfidence ?? null,
+                previous_lifecycle_state: p.previousLifecycleState ?? null,
+                new_lifecycle_state: p.newLifecycleState ?? null,
+                notes: p.notes ?? null,
+                verified_by: p.verifiedBy,
+                verified_by_name: p.verifiedByName ?? null,
+                verified_by_role: p.verifiedByRole ?? null,
+                created_at: p.createdAt
+              }
+            });
+          } else if (item.entityType === 'escalation') {
+            escalationRows.push({
+              qId: item.id,
+              row: {
+                id: p.id,
+                incident_id: p.incidentId,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                city_name: p.cityName ?? null,
+                police_station_id: p.policeStationId ?? null,
+                authority_level: p.authorityLevel || 'district',
+                category: p.category || 'other',
+                reason: p.reason || '',
+                supporting_notes: p.supportingNotes ?? null,
+                status: p.status || 'submitted',
+                submitted_by: p.submittedBy,
+                submitted_by_name: p.submittedByName ?? null,
+                submitted_by_role: p.submittedByRole ?? null,
+                submitted_at: p.submittedAt,
+                acknowledged_by: p.acknowledgedBy ?? null,
+                acknowledged_by_name: p.acknowledgedByName ?? null,
+                acknowledged_at: p.acknowledgedAt ?? null,
+                district_response: p.districtResponse ?? null,
+                resolved_at: p.resolvedAt ?? null,
+                closed_at: p.closedAt ?? null,
+                updated_at: p.updatedAt ?? nowTs
+              }
             });
           } else if (item.entityType === 'message') {
             messageRows.push({
-              id: p.id,
-              district_id: targetDistrict,
-              sender_id: p.senderId,
-              recipient_id: p.recipientId ?? null,
-              team_id: p.teamId ?? null,
-              body: p.body,
-              priority: p.priority ?? 5,
-              timestamp: p.timestamp,
-              is_broadcast: Boolean(p.isBroadcast)
+              qId: item.id,
+              row: {
+                id: p.id,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                sender_id: p.senderId,
+                recipient_id: p.recipientId ?? null,
+                team_id: p.teamId ?? null,
+                body: p.body,
+                priority: p.priority ?? 5,
+                timestamp: p.timestamp,
+                is_broadcast: Boolean(p.isBroadcast)
+              }
             });
           } else if (item.entityType === 'evidence') {
             evidenceRows.push({
-              id: p.id,
-              district_id: targetDistrict,
-              officer_id: p.officerId,
-              incident_id: p.incidentId ?? null,
-              description: p.description ?? '',
-              file_path: p.filePath ?? null,
-              hash: p.hash,
-              hash_verified: Boolean(p.hashVerified),
-              location_lat: p.locationLat ?? null,
-              location_lng: p.locationLng ?? null,
-              timestamp: p.timestamp
+              qId: item.id,
+              row: {
+                id: p.id,
+                district_id: targetDistrict,
+                officer_id: p.officerId,
+                incident_id: p.incidentId ?? null,
+                assignment_id: p.assignmentId ?? null,
+                idempotency_key: p.idempotencyKey ?? p.id,
+                description: p.description ?? '',
+                file_path: p.filePath ?? null,
+                hash: p.hash,
+                hash_verified: Boolean(p.hashVerified),
+                location_lat: p.locationLat ?? null,
+                location_lng: p.locationLng ?? null,
+                timestamp: p.timestamp
+              }
             });
           } else if (item.entityType === 'audit') {
             auditRows.push({
-              id: p.id,
-              district_id: targetDistrict,
-              user_id: p.userId ?? null,
-              action: p.action,
-              ip_address: p.ipAddress ?? null,
-              timestamp: p.timestamp
+              qId: item.id,
+              row: {
+                id: p.id,
+                district_id: targetDistrict,
+                user_id: p.userId ?? null,
+                action: p.action,
+                ip_address: p.ipAddress ?? null,
+                timestamp: p.timestamp
+              }
             });
           } else if (item.entityType === 'police_station') {
             stationRows.push({
-              id: p.id,
-              code: p.code,
-              name: p.name,
-              district_id: targetDistrict,
-              division_name: p.divisionName ?? null,
-              subdivision_name: p.subdivisionName ?? null,
-              circle_name: p.circleName ?? null,
-              mandal_name: p.mandalName ?? null,
-              village_name: p.villageName ?? null,
-              phone_no: p.phoneNo ?? null,
-              lat: p.lat,
-              lng: p.lng,
-              source: p.source || 'district_created',
-              status: p.status || 'active',
-              created_by: p.createdBy ?? null,
-              created_at: p.createdAt || nowTs
+              qId: item.id,
+              row: {
+                id: p.id,
+                code: p.code,
+                name: p.name,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                division_name: p.divisionName ?? null,
+                subdivision_name: p.subdivisionName ?? null,
+                circle_name: p.circleName ?? null,
+                mandal_name: p.mandalName ?? null,
+                village_name: p.villageName ?? null,
+                phone_no: p.phoneNo ?? null,
+                lat: p.lat,
+                lng: p.lng,
+                source: p.source || 'district_created',
+                status: p.status || 'active',
+                created_by: p.createdBy ?? null,
+                created_at: p.createdAt || nowTs
+              }
             });
           } else if (item.entityType === 'facility') {
             facilityRows.push({
-              id: p.id,
-              district_id: targetDistrict,
-              police_station_id: p.policeStationId ?? null,
-              category: p.category,
-              sub_type: p.subType,
-              name: p.name,
-              status: p.status,
-              total_capacity: p.totalCapacity ?? 0,
-              available_count: p.availableCount ?? 0,
-              personnel_count: p.personnelCount ?? 0,
-              contact_no: p.contactNo ?? null,
-              address: p.address ?? null,
-              lat: p.lat ?? null,
-              lng: p.lng ?? null,
-              source: p.source || 'operator',
-              notes: p.notes ?? null,
-              updated_by: p.updatedBy ?? null,
-              updated_at: p.updatedAt || nowTs
+              qId: item.id,
+              row: {
+                id: p.id,
+                district_id: targetDistrict,
+                city_id: p.cityId ?? null,
+                police_station_id: p.policeStationId ?? null,
+                category: p.category,
+                sub_type: p.subType,
+                name: p.name,
+                status: p.status,
+                total_capacity: p.totalCapacity ?? 0,
+                available_count: p.availableCount ?? 0,
+                personnel_count: p.personnelCount ?? 0,
+                contact_no: p.contactNo ?? null,
+                address: p.address ?? null,
+                lat: p.lat ?? null,
+                lng: p.lng ?? null,
+                source: p.source || 'operator',
+                notes: p.notes ?? null,
+                updated_by: p.updatedBy ?? null,
+                updated_at: p.updatedAt || nowTs
+              }
             });
+          } else {
+            unhandledIds.push(item.id);
           }
         }
 
-        await postgrestUpsert('incidents', incidentRows);
-        await postgrestUpsert('messages', messageRows);
-        await postgrestUpsert('evidence', evidenceRows);
-        await postgrestUpsert('audit_logs', auditRows);
-        if (stationRows.length > 0) {
-          await postgrestUpsert('police_stations', stationRows).catch(() => {});
-        }
-        if (facilityRows.length > 0) {
-          await postgrestUpsert('facilities', facilityRows).catch(() => {});
-        }
+        const confirmedIds: string[] = [];
+        const failedIds: Array<{ id: string; error: string }> = [];
+
+        const upsertGroup = async (table: string, group: Array<{ qId: string; row: any }>, required: boolean) => {
+          if (!group.length) return;
+          try {
+            await postgrestUpsert(
+              table,
+              group.map(g => g.row)
+            );
+            confirmedIds.push(...group.map(g => g.qId));
+          } catch (err: any) {
+            if (required) throw err;
+            const msg = err?.message || `Table ${table} upsert error`;
+            for (const g of group) {
+              failedIds.push({ id: g.qId, error: msg });
+            }
+          }
+        };
+
+        await upsertGroup('incidents', incidentRows, true);
+        await upsertGroup('events', eventRows, false);
+        await upsertGroup('dispatch_assignments', assignmentRows, false);
+        await upsertGroup('incident_verifications', verificationRows, false);
+        await upsertGroup('incident_escalations', escalationRows, false);
+        await upsertGroup('messages', messageRows, true);
+        await upsertGroup('evidence', evidenceRows, true);
+        await upsertGroup('audit_logs', auditRows, true);
+        await upsertGroup('police_stations', stationRows, false);
+        await upsertGroup('facilities', facilityRows, false);
         this.lastReachableCache = { ok: true, checkedAt: nowTs };
 
         if (officerSnapshots.length > 0) {
@@ -640,24 +872,57 @@ export class CloudSyncService {
         // Also pull all cloud districts/teams/users so cross-district deployments stay synced
         await this.pullAllFromCloud();
         clearTimeout(timeout);
+        void unhandledIds;
         result = {
           ok: true,
           serverTimestamp: nowTs,
-          syncedQueueIds: pendingItems.map(i => i.id),
+          syncedQueueIds: confirmedIds,
           rosterUpdates: { teams: [], users: [] }
         };
+        if (failedIds.length > 0) {
+          const failStmt = db.prepare(`
+            UPDATE cloud_sync_queue
+            SET retry_count = retry_count + 1,
+                last_error = ?,
+                sync_status = CASE WHEN retry_count + 1 >= 12 THEN 'failed' ELSE 'cloud_sync_pending' END,
+                status = CASE WHEN retry_count + 1 >= 12 THEN 'failed' ELSE 'pending' END,
+                next_retry_at = ?,
+                updated_at = ?
+            WHERE id = ?
+          `);
+          for (const f of failedIds) {
+            failStmt.run(f.error, nowTs + 30_000, nowTs, f.id);
+          }
+        }
       }
 
       const now = result.serverTimestamp || Date.now();
-      const syncedIds = result.syncedQueueIds || pendingItems.map(i => i.id);
+      const syncedIds = result.syncedQueueIds || [];
 
       const markTx = db.transaction(() => {
-        const markSynced = db.prepare("UPDATE cloud_sync_queue SET status = 'synced', synced_at = ? WHERE id = ?");
+        const markSynced = db.prepare(
+          "UPDATE cloud_sync_queue SET status = 'synced', sync_status = 'cloud_synced', synced_at = ?, updated_at = ?, last_error = NULL WHERE id = ?"
+        );
         for (const qId of syncedIds) {
-          markSynced.run(now, qId);
+          markSynced.run(now, now, qId);
         }
 
         db.prepare("UPDATE districts SET status = 'online', last_sync_at = ? WHERE id = ?").run(now, targetDistrict);
+        db.prepare(`
+          INSERT INTO sync_checkpoints (id, scope_key, district_id, entity_scope, last_synced_at, cursor_version, updated_at)
+          VALUES (?, ?, ?, 'all', ?, ?, ?)
+          ON CONFLICT(scope_key) DO UPDATE SET
+            last_synced_at = MAX(last_synced_at, excluded.last_synced_at),
+            cursor_version = cursor_version + 1,
+            updated_at = excluded.updated_at
+        `).run(
+          `chk_cloud_${targetDistrict}`,
+          `cloud:district:${targetDistrict}`,
+          targetDistrict,
+          now,
+          1,
+          now
+        );
 
         // Apply any downstream roster assignments pushed from State Admin
         if (result.rosterUpdates?.teams) {
@@ -695,14 +960,31 @@ export class CloudSyncService {
         lastSyncAt: now
       };
     } catch (error: any) {
+      const nowErr = Date.now();
+      const errMsg = error?.message || 'Cloud unreachable (operating in offline local mode).';
       db.prepare("UPDATE districts SET status = 'offline' WHERE id = ?").run(targetDistrict);
+      const retryStmt = db.prepare(`
+        UPDATE cloud_sync_queue
+        SET retry_count = retry_count + 1,
+            last_error = ?,
+            sync_status = CASE WHEN retry_count + 1 >= 12 THEN 'failed' ELSE 'cloud_sync_pending' END,
+            status = CASE WHEN retry_count + 1 >= 12 THEN 'failed' ELSE 'pending' END,
+            next_retry_at = ?,
+            updated_at = ?
+        WHERE id = ?
+      `);
+      const jitter = Math.floor(Math.random() * 2500);
+      for (const item of pendingItems) {
+        const delay = Math.min(300_000, 10_000 * Math.pow(2, Math.min(item.retryCount, 5))) + jitter;
+        retryStmt.run(errMsg, nowErr + delay, nowErr, item.id);
+      }
       return {
         success: false,
         pushedCount: 0,
         pulledUpdates: 0,
         cloudConfigured: true,
         lastSyncAt: null,
-        error: error?.message || 'Cloud unreachable (operating in offline local mode).'
+        error: errMsg
       };
     } finally {
       this.isSyncing = false;

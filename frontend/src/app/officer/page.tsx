@@ -21,11 +21,14 @@ import {
 import { OfficerStatus, Message, Evidence, User, Incident, PoliceStation } from '../../types';
 import { extractReporterPhone, extractSosBreadcrumbs } from '../../utils/sosTrailUtils';
 import { computeNavigationVector } from '../../utils/offlineMapUtils';
+import { MissionWorkspacePanel } from '../../components/officer/MissionWorkspacePanel';
+import { MissionOfflineQueue, PendingMissionAction } from '../../services/mission/MissionOfflineQueue';
+import { AssignmentStatus, EnrichedAssignment, IncidentTimelineRecord } from '../../types';
 
 export default function OfficerDashboard() {
   const router = useRouter();
   const { user, logout, token, isAuthenticated, isLoading, isForcedOffline, updateUserStatus, updateUserBattery } = useAuth();
-  const { isOnline, queueSize, triggerLocalSOS, currentLocation } = useApp();
+  const { isOnline, queueSize, triggerLocalSOS, currentLocation, setCurrentLocation } = useApp();
   
   const [activeTab, setActiveTab] = useState<'home' | 'map' | 'ptt' | 'messages' | 'evidence'>('home');
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
@@ -75,6 +78,8 @@ export default function OfficerDashboard() {
   // Evidence state
   const [evidenceList, setEvidenceList] = useState<Evidence[]>([]);
   const [evidenceDesc, setEvidenceDesc] = useState<string>('');
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [cameraAvailable, setCameraAvailable] = useState<boolean>(false);
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [capturedThumbnail, setCapturedThumbnail] = useState<string | null>(null);
 
@@ -136,9 +141,334 @@ export default function OfficerDashboard() {
   };
 
   // Fetch operational telemetry from local/LAN Police Node (works offline without internet unless blackout simulated)
+  const [assignments, setAssignments] = useState<EnrichedAssignment[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
+  const [missionDetail, setMissionDetail] = useState<{
+    timeline: IncidentTimelineRecord[];
+    evidence: Evidence[];
+  } | null>(null);
+  const [pendingMissionActions, setPendingMissionActions] = useState<PendingMissionAction[]>([]);
+  const [missionNotice, setMissionNotice] = useState<{ type: 'info' | 'warning' | 'error'; message: string } | null>(null);
+  const seenAssignmentKeysRef = useRef<Set<string>>(new Set());
+
+  const loadMissionDetail = async (assignmentId: string) => {
+    if (!token || isForcedOffline || !assignmentId) return;
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/assignments/${encodeURIComponent(assignmentId)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMissionDetail({
+          timeline: Array.isArray(data?.timeline) ? data.timeline : [],
+          evidence: Array.isArray(data?.evidence) ? data.evidence : []
+        });
+      }
+    } catch {
+      // Offline detail recovery uses cached incident metadata already in assignments
+    }
+  };
+
+  const fetchMissions = async () => {
+    if (!user) return;
+    const queued = MissionOfflineQueue.loadPendingActions(user.id);
+    setPendingMissionActions(queued);
+
+    if (!token || isForcedOffline) {
+      const cached = MissionOfflineQueue.loadCachedMissions(user.id);
+      if (cached.length > 0) setAssignments(cached);
+      return;
+    }
+
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/assignments?enriched=true&limit=100`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const list = (await res.json()) as EnrichedAssignment[];
+        setAssignments(list);
+        MissionOfflineQueue.saveCachedMissions(user.id, list);
+        if (list.length > 0) {
+          setSelectedAssignmentId(prev => {
+            if (prev && list.some(a => a.id === prev)) return prev;
+            const preferred = list.find(a => !['completed', 'cancelled', 'unavailable'].includes(a.status)) || list[0];
+            return preferred?.id || null;
+          });
+        }
+      }
+    } catch {
+      const cached = MissionOfflineQueue.loadCachedMissions(user.id);
+      if (cached.length > 0) setAssignments(cached);
+    }
+  };
+
+  const handleSyncMissionQueue = async () => {
+    if (!user || !token || isForcedOffline) return;
+    const result = await MissionOfflineQueue.flushPendingActions(user.id, getBackendUrl(), token);
+    setPendingMissionActions(result.remaining);
+    if (result.conflictCount > 0) {
+      setMissionNotice({
+        type: 'warning',
+        message: `${result.conflictCount} offline mission update(s) conflicted with newer command state (cancelled/reassigned). Review conflict banner.`
+      });
+    } else if (result.syncedCount > 0) {
+      setMissionNotice({
+        type: 'info',
+        message: `Synced ${result.syncedCount} offline mission update(s) with command.`
+      });
+    }
+    await fetchMissions();
+    if (selectedAssignmentId) {
+      await loadMissionDetail(selectedAssignmentId);
+    }
+  };
+
+  const handleDismissMissionConflict = (actionId: string) => {
+    if (!user) return;
+    const remaining = MissionOfflineQueue.dismissConflictAction(user.id, actionId);
+    setPendingMissionActions(remaining);
+    void fetchMissions();
+  };
+
+  const handleTransitionMissionStatus = async (
+    assignment: EnrichedAssignment,
+    nextStatus: AssignmentStatus,
+    notes?: string
+  ) => {
+    if (!user) return;
+    setMissionBusyId(assignment.id);
+    try {
+      if (!token || isForcedOffline || (typeof window !== 'undefined' && !window.navigator.onLine)) {
+        const queued = MissionOfflineQueue.enqueueAction(user.id, {
+          assignmentId: assignment.id,
+          kind: 'status',
+          targetStatus: nextStatus,
+          note: notes,
+          expectedUpdatedAt: assignment.updatedAt
+        });
+        setPendingMissionActions(queued);
+        setMissionNotice({
+          type: 'warning',
+          message: `Offline: Queued "${nextStatus.replace(/_/g, ' ')}" for ${assignment.incidentReferenceNumber || assignment.id}. Awaiting reconnect confirmation.`
+        });
+        return;
+      }
+
+      const idempotencyKey = `web_${assignment.id}_${nextStatus}_${Date.now()}`;
+      const res = await fetch(`${getBackendUrl()}/api/assignments/${encodeURIComponent(assignment.id)}/status`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          status: nextStatus,
+          notes,
+          expectedUpdatedAt: assignment.updatedAt,
+          idempotencyKey
+        })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 409 || body?.conflict) {
+        setMissionNotice({
+          type: 'error',
+          message: body?.error || 'Conflict: This assignment was modified or cancelled by command. Refreshing state.'
+        });
+        await fetchMissions();
+        return;
+      }
+      if (!res.ok) {
+        setMissionNotice({
+          type: 'error',
+          message: body?.error || `Failed to update assignment (${res.status}).`
+        });
+        return;
+      }
+
+      if (nextStatus === 'completed' || nextStatus === 'unavailable' || nextStatus === 'unable_to_locate') {
+        setOfficerStatus('Available');
+      } else {
+        setOfficerStatus('Busy');
+      }
+
+      await fetchMissions();
+      await loadMissionDetail(assignment.id);
+    } catch {
+      const queued = MissionOfflineQueue.enqueueAction(user.id, {
+        assignmentId: assignment.id,
+        kind: 'status',
+        targetStatus: nextStatus,
+        note: notes,
+        expectedUpdatedAt: assignment.updatedAt
+      });
+      setPendingMissionActions(queued);
+      setMissionNotice({
+        type: 'warning',
+        message: `Network unreachable: Queued "${nextStatus.replace(/_/g, ' ')}" locally for ordered sync on reconnect.`
+      });
+    } finally {
+      setMissionBusyId(null);
+    }
+  };
+
+  const handleAddMissionNote = async (assignment: EnrichedAssignment, note: string) => {
+    if (!user || !note.trim()) return;
+    setMissionBusyId(assignment.id);
+    try {
+      if (!token || isForcedOffline || (typeof window !== 'undefined' && !window.navigator.onLine)) {
+        const queued = MissionOfflineQueue.enqueueAction(user.id, {
+          assignmentId: assignment.id,
+          kind: 'note',
+          note: note.trim(),
+          expectedUpdatedAt: assignment.updatedAt
+        });
+        setPendingMissionActions(queued);
+        setMissionNotice({
+          type: 'warning',
+          message: 'Offline: Operational field note queued for upload on reconnect.'
+        });
+        return;
+      }
+
+      const res = await fetch(`${getBackendUrl()}/api/assignments/${encodeURIComponent(assignment.id)}/notes`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          note: note.trim(),
+          idempotencyKey: `note_${assignment.id}_${Date.now()}`
+        })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMissionNotice({ type: 'error', message: body?.error || 'Failed to save operational note.' });
+        return;
+      }
+      await fetchMissions();
+      await loadMissionDetail(assignment.id);
+    } catch {
+      const queued = MissionOfflineQueue.enqueueAction(user.id, {
+        assignmentId: assignment.id,
+        kind: 'note',
+        note: note.trim(),
+        expectedUpdatedAt: assignment.updatedAt
+      });
+      setPendingMissionActions(queued);
+    } finally {
+      setMissionBusyId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    const cached = MissionOfflineQueue.loadCachedMissions(user.id);
+    if (cached.length > 0 && assignments.length === 0) {
+      setAssignments(cached);
+    }
+    setPendingMissionActions(MissionOfflineQueue.loadPendingActions(user.id));
+    if (token && !isForcedOffline) {
+      void fetchMissions();
+    }
+  }, [user?.id, token, isForcedOffline]);
+
+  useEffect(() => {
+    if (selectedAssignmentId && token && !isForcedOffline) {
+      void loadMissionDetail(selectedAssignmentId);
+    }
+  }, [selectedAssignmentId, token, isForcedOffline]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const handleAssignmentEvent = (payload: any) => {
+      const asn = payload?.assignment;
+      if (!asn) return;
+      const isMine =
+        (asn.assigneeType === 'officer' && asn.assigneeId === user.id) ||
+        (asn.assigneeType === 'team' && Boolean(user.teamId) && asn.assigneeId === user.teamId);
+      if (!isMine) return;
+
+      const dedupKey = `${asn.id}:${asn.status}:${asn.updatedAt}`;
+      if (seenAssignmentKeysRef.current.has(dedupKey)) return;
+      seenAssignmentKeysRef.current.add(dedupKey);
+
+      if (asn.status === 'cancelled') {
+        setMissionNotice({
+          type: 'warning',
+          message: `Mission Cancelled / Reassigned by command (${asn.incidentId}). Assignment actions locked.`
+        });
+      } else if (asn.status === 'assigned' || asn.status === 'pending') {
+        setMissionNotice({
+          type: 'info',
+          message: `New Dispatch Assignment received (${asn.priority}): ${asn.notes || asn.incidentId}`
+        });
+        setSelectedAssignmentId(asn.id);
+      }
+
+      void fetchMissions();
+      if (asn.id === selectedAssignmentId) {
+        void loadMissionDetail(asn.id);
+      }
+    };
+
+    const unsubAsnCreated = clientEventBus.subscribe('assignment:created', handleAssignmentEvent);
+    const unsubAsnUpdated = clientEventBus.subscribe('assignment:updated', handleAssignmentEvent);
+    const unsubTimeline = clientEventBus.subscribe('timeline:updated', (data: any) => {
+      if (selectedAssignmentId && data?.incidentId) {
+        void loadMissionDetail(selectedAssignmentId);
+      }
+    });
+    const unsubEvAck = clientEventBus.subscribe('evidence:ack', (ack: any) => {
+      if (!ack?.id) return;
+      setEvidenceList(prev =>
+        prev.map(item =>
+          item.id === ack.id
+            ? {
+                ...item,
+                syncStatus: ack.status === 'delivered' ? 'delivered' : 'failed',
+                ...(ack.hash ? { hash: ack.hash } : {}),
+                ...(typeof ack.hashVerified === 'boolean' ? { hashVerified: ack.hashVerified } : {})
+              }
+            : item
+        )
+      );
+      if (ack.status === 'delivered' && selectedAssignmentId) {
+        void loadMissionDetail(selectedAssignmentId);
+      }
+    });
+    const unsubEvSynced = clientEventBus.subscribe('evidence:synced', (data: any) => {
+      if (!data?.id) return;
+      setEvidenceList(prev =>
+        prev.map(item => (item.id === data.id ? { ...item, syncStatus: 'delivered' } : item))
+      );
+    });
+    const unsubEvFailed = clientEventBus.subscribe('evidence:failed', (data: any) => {
+      if (!data?.id) return;
+      setEvidenceList(prev =>
+        prev.map(item => (item.id === data.id ? { ...item, syncStatus: 'failed' } : item))
+      );
+    });
+    const unsubOnline = clientEventBus.subscribe('network:online', () => {
+      void handleSyncMissionQueue();
+    });
+
+    return () => {
+      unsubAsnCreated();
+      unsubAsnUpdated();
+      unsubTimeline();
+      unsubEvAck();
+      unsubEvSynced();
+      unsubEvFailed();
+      unsubOnline();
+    };
+  }, [user?.id, user?.teamId, token, isForcedOffline, selectedAssignmentId]);
+
   const fetchTelemetry = async () => {
     if (!token || isForcedOffline) return;
     try {
+      await fetchMissions();
       const peersRes = await fetch(`${getBackendUrl()}/api/officers`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -284,15 +614,16 @@ export default function OfficerDashboard() {
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
           .then(stream => {
             setMediaStream(stream);
+            setCameraAvailable(true);
             if (videoRef.current) {
               videoRef.current.srcObject = stream;
             }
           })
-          .catch(err => {
-            console.warn('Camera blocked or unavailable, using fallback mockup', err);
+          .catch(() => {
+            setCameraAvailable(false);
           });
       } else {
-        console.warn('navigator.mediaDevices.getUserMedia is unavailable in this origin/context.');
+        setCameraAvailable(false);
       }
     } else {
       if (mediaStream) {
@@ -561,10 +892,10 @@ export default function OfficerDashboard() {
   // Ingest captured photos through Evidence Pipeline
   const handleCaptureEvidence = async () => {
     if (!evidenceDesc.trim()) {
-      alert('Description required.');
+      setEvidenceError('Evidence description is required before capture.');
       return;
     }
-
+    setEvidenceError(null);
     setIsCapturing(true);
 
     if (typeof window !== 'undefined' && window.AudioContext) {
@@ -618,19 +949,40 @@ export default function OfficerDashboard() {
         ctx.font = 'bold 24px sans-serif';
         ctx.fillText(`SECURE TELEMETRY FEED`, 60, 80);
         ctx.fillText(`DESC: ${evidenceDesc.toUpperCase()}`, 60, 120);
-        ctx.fillText(`GPS: ${currentLocation?.lat.toFixed(5)} / ${currentLocation?.lng.toFixed(5)}`, 60, 160);
+        ctx.fillText(
+          currentLocation
+            ? `GPS: ${currentLocation.lat.toFixed(5)} / ${currentLocation.lng.toFixed(5)}`
+            : 'GPS: UNAVAILABLE',
+          60,
+          160
+        );
         base64Image = canvas.toDataURL('image/jpeg', 0.6);
       }
     }
 
     try {
+      const targetMission =
+        assignments.find(a => a.id === selectedAssignmentId) ||
+        assignments.find(a => !['completed', 'cancelled', 'unavailable'].includes(a.status)) ||
+        null;
       const ev = await EvidencePipeline.processAndQueue(
         user.id,
-        null,
+        targetMission?.incidentId || null,
         evidenceDesc,
         base64Image,
-        currentLocation ? { latitude: currentLocation.lat, longitude: currentLocation.lng } : null
+        currentLocation ? { latitude: currentLocation.lat, longitude: currentLocation.lng } : null,
+        { assignmentId: targetMission?.id || null }
       );
+      if (token && !isForcedOffline) {
+        EvidencePipeline.uploadViaRest(ev, getBackendUrl(), token)
+          .then(result => {
+            if (result.ok) {
+              setEvidenceList(prev => prev.map(item => (item.id === ev.id ? { ...item, syncStatus: 'delivered' } : item)));
+              if (targetMission?.id) void loadMissionDetail(targetMission.id);
+            }
+          })
+          .catch(() => {});
+      }
 
       setEvidenceList(prev => [ev, ...prev]);
       setCapturedThumbnail(evidenceDesc);
@@ -812,163 +1164,46 @@ export default function OfficerDashboard() {
         {activeTab === 'home' && (
           <div className="space-y-6 animate-fadeIn">
 
-            {/* ASSIGNED RESCUE SOS MISSIONS (From District Command) */}
-            {(() => {
-              const rescueMissions = incidents.filter(inc => {
-                if (inc.status === 'Closed' || inc.status === 'Resolved') return false;
-                if (inc.assigneeId && user && inc.assigneeId === user.id) return true;
-                if (inc.assignedTeamId && user?.teamId && inc.assignedTeamId === user.teamId) return true;
-                return inc.priority === 'P1' && inc.status === 'Dispatched';
-              });
-
-              if (rescueMissions.length === 0) return null;
-
-              const handleRescueStage = async (
-                incidentId: string,
-                stage: 'accepted' | 'en_route' | 'reached' | 'rescued'
-              ) => {
-                if (!token) return;
-                setMissionBusyId(incidentId);
-                try {
-                  const res = await fetch(
-                    `${getBackendUrl()}/api/incidents/${encodeURIComponent(incidentId)}/officer-progress`,
-                    {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${token}`
-                      },
-                      body: JSON.stringify({ stage })
-                    }
-                  );
-                  if (res.ok) {
-                    if (stage === 'rescued') setOfficerStatus('Available');
-                    else setOfficerStatus('Busy');
-                    await fetchTelemetry();
-                  }
-                } finally {
-                  setMissionBusyId(null);
+            {/* AUTHORITATIVE DISPATCH MISSION INBOX & EXECUTION WORKSPACE */}
+            <MissionWorkspacePanel
+              user={user}
+              assignments={assignments}
+              selectedAssignmentId={selectedAssignmentId}
+              onSelectAssignment={id => {
+                setSelectedAssignmentId(id);
+                const matched = assignments.find(a => a.id === id);
+                if (matched) setActiveNavIncidentId(matched.incidentId);
+              }}
+              missionDetail={missionDetail}
+              pendingActions={pendingMissionActions}
+              busyAssignmentId={missionBusyId}
+              missionNotice={missionNotice}
+              onDismissNotice={() => setMissionNotice(null)}
+              policeStations={policeStations}
+              onTransitionStatus={handleTransitionMissionStatus}
+              onAddNote={handleAddMissionNote}
+              onSyncOfflineQueue={handleSyncMissionQueue}
+              onDismissConflict={handleDismissMissionConflict}
+              onNavigateIncident={asn => {
+                setSelectedAssignmentId(asn.id);
+                setActiveNavIncidentId(asn.incidentId);
+                setActiveTab('map');
+              }}
+              onOpenEvidenceCapture={asn => {
+                setSelectedAssignmentId(asn.id);
+                setActiveNavIncidentId(asn.incidentId);
+                setActiveTab('evidence');
+              }}
+              onOpenStationComms={asn => {
+                setSelectedAssignmentId(asn.id);
+                if (asn.policeStationId) {
+                  setSelectedRecipient(`station:${asn.policeStationId}`);
+                } else if (user.policeStationId) {
+                  setSelectedRecipient(`station:${user.policeStationId}`);
                 }
-              };
-
-              return (
-                <div className="bg-white border-2 border-red-200 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-xs font-black uppercase tracking-wider text-red-700 flex items-center gap-2">
-                      <Siren className="w-4 h-4 animate-pulse" />
-                      Assigned SOS Rescue Missions ({rescueMissions.length})
-                    </h2>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
-                      OFFLINE DIRECTIONS READY
-                    </span>
-                  </div>
-
-                  <div className="space-y-3">
-                    {rescueMissions.map(inc => {
-                      const crumbs = extractSosBreadcrumbs(inc);
-                      const latest = crumbs[crumbs.length - 1];
-                      const targetLat = latest?.lat ?? inc.locationLat;
-                      const targetLng = latest?.lng ?? inc.locationLng;
-                      const phone = extractReporterPhone(inc);
-                      const assignedStation = policeStations.find(s => s.id === user?.policeStationId);
-                      const originPos = simulatedNavPos || currentLocation || (assignedStation ? { lat: assignedStation.lat, lng: assignedStation.lng } : null);
-                      const vec =
-                        targetLat != null && targetLng != null && originPos
-                          ? computeNavigationVector(originPos.lat, originPos.lng, targetLat, targetLng)
-                          : null;
-                      const isBusy = missionBusyId === inc.id;
-
-                      return (
-                        <div key={inc.id} className="rounded-2xl border border-red-200 bg-red-50/30 p-3.5 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <span className="text-xs font-black text-slate-900">{inc.title}</span>
-                              <p className="text-[11px] font-mono text-slate-600">
-                                Victim GPS:{' '}
-                                {targetLat != null && targetLng != null
-                                  ? `${targetLat.toFixed(5)}, ${targetLng.toFixed(5)}`
-                                  : 'Pending'}
-                                {vec && ` · ${vec.distanceLabel} ${vec.compass} (~${vec.etaMinutes}m)`}
-                              </p>
-                              <p className="text-[10px] font-mono text-slate-500">
-                                Station: <strong>{inc.policeStationName || user?.policeStationName || 'Assigned PS'}</strong> · Officer ID: <strong>{user?.badgeNumber}</strong>
-                              </p>
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black uppercase">
-                              {inc.status}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            {targetLat != null && targetLng != null && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={async () => {
-                                  setActiveNavIncidentId(inc.id);
-                                  await handleRescueStage(inc.id, 'en_route');
-                                  setActiveTab('map');
-                                }}
-                                className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer shadow-xs"
-                              >
-                                <Navigation className="w-3.5 h-3.5" />
-                                Start Navigation
-                              </button>
-                            )}
-                            {targetLat != null && targetLng != null && (
-                              <a
-                                href={`geo:${targetLat},${targetLng}?q=${targetLat},${targetLng}(${encodeURIComponent(inc.title)})`}
-                                className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"
-                              >
-                                <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                                Phone Maps GPS
-                              </a>
-                            )}
-                            {phone && (
-                              <a
-                                href={`tel:${phone}`}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
-                              >
-                                <PhoneCall className="w-3.5 h-3.5" />
-                                Call ({phone})
-                              </a>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-red-100">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleRescueStage(inc.id, 'en_route')}
-                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-[10px] font-bold cursor-pointer"
-                            >
-                              En Route
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleRescueStage(inc.id, 'reached')}
-                              className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[10px] font-bold cursor-pointer"
-                            >
-                              Reached Scene
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleRescueStage(inc.id, 'rescued')}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              Rescued &amp; Safe
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
+                setActiveTab('messages');
+              }}
+            />
 
             {/* TACTICAL PANIC ALARM TAP BUTTON — TOP PRIORITY */}
               <div className="bg-white border border-slate-100 rounded-3xl p-5 shadow-sm flex flex-col items-center justify-center text-center space-y-4 min-h-[260px] relative overflow-hidden">
@@ -1117,17 +1352,35 @@ export default function OfficerDashboard() {
           </div>
         )}
 
-        {/* TAB 2: TACTICAL VECTOR MAP (With Offline Tile Cache + Rescue Directions) */}
+        {/* TAB 2: TACTICAL VECTOR MAP (With Offline Tile Cache + Mission Navigation) */}
         {activeTab === 'map' && (() => {
+          const selectedAsn =
+            assignments.find(a => a.id === selectedAssignmentId) ||
+            assignments.find(a => !['completed', 'cancelled', 'unavailable'].includes(a.status)) ||
+            null;
           const targetInc =
-            incidents.find(i => i.id === activeNavIncidentId) ||
+            incidents.find(i => i.id === (activeNavIncidentId || selectedAsn?.incidentId)) ||
             incidents.find(
               i =>
                 i.status !== 'Closed' &&
                 i.status !== 'Resolved' &&
                 ((user && i.assigneeId === user.id) || (i.priority === 'P1' && i.status === 'Dispatched'))
             ) ||
-            null;
+            (selectedAsn && selectedAsn.incidentLat != null && selectedAsn.incidentLng != null
+              ? ({
+                  id: selectedAsn.incidentId,
+                  title: selectedAsn.incidentTitle || `Incident ${selectedAsn.incidentId}`,
+                  description: selectedAsn.incidentDescription || '',
+                  priority: selectedAsn.priority,
+                  status: 'Dispatched',
+                  locationLat: selectedAsn.incidentLat,
+                  locationLng: selectedAsn.incidentLng,
+                  reporterId: 'dispatch',
+                  assigneeId: user.id,
+                  timestamp: selectedAsn.assignedAt,
+                  timeline: typeof selectedAsn.incidentTimeline === 'string' ? selectedAsn.incidentTimeline : '[]'
+                } as any)
+              : null);
 
           const assignedStation = policeStations.find(s => s.id === user?.policeStationId);
           const effectiveOfficerPos =
@@ -1135,9 +1388,9 @@ export default function OfficerDashboard() {
             currentLocation ||
             (user?.location
               ? { lat: user.location.latitude, lng: user.location.longitude, heading: user.location.heading || 0 }
-              : assignedStation
+              : assignedStation && assignedStation.lat != null && assignedStation.lng != null
                 ? { lat: assignedStation.lat, lng: assignedStation.lng, heading: 0 }
-                : { lat: 17.08799, lng: 82.06686, heading: 0 });
+                : null);
 
           const targetCoords = targetInc
             ? (() => {
@@ -1152,22 +1405,23 @@ export default function OfficerDashboard() {
                   lng,
                   label: targetInc.title,
                   phone: extractReporterPhone(targetInc),
-                  originLat: effectiveOfficerPos.lat,
-                  originLng: effectiveOfficerPos.lng,
+                  originLat: effectiveOfficerPos?.lat ?? null,
+                  originLng: effectiveOfficerPos?.lng ?? null,
                   originLabel: `${user.name} (${user.badgeNumber})`
                 };
               })()
             : null;
 
           const handleStepAlongRoute = async () => {
-            if (!targetCoords || !token) return;
+            if (!targetCoords || !token || !effectiveOfficerPos) return;
             const nextLat = effectiveOfficerPos.lat + (targetCoords.lat - effectiveOfficerPos.lat) * 0.35;
             const nextLng = effectiveOfficerPos.lng + (targetCoords.lng - effectiveOfficerPos.lng) * 0.35;
             const moved = { lat: nextLat, lng: nextLng, heading: 0 };
             setSimulatedNavPos(moved);
+            setCurrentLocation({ ...moved, accuracy: 25, isReal: false });
             setOfficerStatus('Busy');
             try {
-              await fetch(`${getBackendUrl()}/api/devices/sync`, {
+              await fetch(`${getBackendUrl()}/api/officer/telemetry`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({
@@ -1175,9 +1429,10 @@ export default function OfficerDashboard() {
                   lng: nextLng,
                   heading: 0,
                   speed: 35,
-                  accuracy: 5,
+                  accuracy: 25,
                   battery: localBattery,
-                  status: 'Busy'
+                  status: 'Busy',
+                  networkQuality: 'Simulated Route Demo'
                 })
               });
               await fetchTelemetry();
@@ -1193,17 +1448,23 @@ export default function OfficerDashboard() {
                       Mapped Patrol Navigation • {user.badgeNumber} → {targetCoords.label}
                     </div>
                     <div className="font-mono text-[11px] text-slate-200 truncate">
-                      From: {effectiveOfficerPos.lat.toFixed(5)}, {effectiveOfficerPos.lng.toFixed(5)} → To: {targetCoords.lat.toFixed(5)}, {targetCoords.lng.toFixed(5)}
+                      From:{' '}
+                      {effectiveOfficerPos
+                        ? `${effectiveOfficerPos.lat.toFixed(5)}, ${effectiveOfficerPos.lng.toFixed(5)}`
+                        : 'GPS Unavailable'}{' '}
+                      → To: {targetCoords.lat.toFixed(5)}, {targetCoords.lng.toFixed(5)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void handleStepAlongRoute()}
-                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[10px] uppercase cursor-pointer"
-                    >
-                      Move Patrol Toward SOS
-                    </button>
+                    {effectiveOfficerPos && (
+                      <button
+                        type="button"
+                        onClick={() => void handleStepAlongRoute()}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[10px] uppercase cursor-pointer"
+                      >
+                        Demo Step Along Route
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -1408,8 +1669,11 @@ export default function OfficerDashboard() {
                 <span className="text-[9px] font-mono text-slate-400 font-extrabold bg-slate-50 border border-slate-150 px-2 py-0.5 rounded-md">SHA-256</span>
               </div>
 
-              {/* Viewfinder Mockup */}
+              {/* Camera Capture Viewport */}
               <div className="h-56 border border-slate-850 rounded-2xl bg-slate-950 relative overflow-hidden flex items-center justify-center shadow-lg">
+                <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-slate-700 text-[9px] font-bold uppercase tracking-wider text-slate-200 whitespace-nowrap">
+                  {cameraAvailable ? 'Live Camera Feed' : 'Camera Unavailable — Telemetry Snapshot Mode'}
+                </div>
                 
                 {/* Crop marks */}
                 <div className="absolute top-4 left-4 w-5 h-5 border-t-2 border-l-2 border-white/50 pointer-events-none z-10" />
@@ -1443,14 +1707,55 @@ export default function OfficerDashboard() {
               </div>
               
               <div className="space-y-2">
-                <span className="text-[9px] font-sans text-slate-400 font-extrabold uppercase tracking-wider block">Evidence Log Description</span>
+                <label
+                  htmlFor="officer-evidence-mission"
+                  className="text-[9px] font-sans text-slate-400 font-extrabold uppercase tracking-wider block"
+                >
+                  Attach to Active Mission / Incident
+                </label>
+                <select
+                  id="officer-evidence-mission"
+                  value={selectedAssignmentId || ''}
+                  onChange={e => setSelectedAssignmentId(e.target.value || null)}
+                  className="w-full bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+                >
+                  <option value="">General Field Log (No Mission Linked)</option>
+                  {assignments
+                    .filter(a => a.status !== 'cancelled')
+                    .map(a => (
+                      <option key={a.id} value={a.id}>
+                        [{a.priority}] {a.incidentReferenceNumber || a.incidentId} — {a.incidentTitle || a.id} ({a.status})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="officer-evidence-desc"
+                  className="text-[9px] font-sans text-slate-400 font-extrabold uppercase tracking-wider block"
+                >
+                  Evidence Log Description *
+                </label>
                 <input
+                  id="officer-evidence-desc"
                   type="text"
                   value={evidenceDesc}
-                  onChange={(e) => setEvidenceDesc(e.target.value)}
+                  onChange={(e) => {
+                    setEvidenceDesc(e.target.value);
+                    if (evidenceError) setEvidenceError(null);
+                  }}
+                  aria-invalid={Boolean(evidenceError)}
                   placeholder="Describe evidence or zone incident..."
-                  className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-2xl text-xs text-slate-805 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:bg-white shadow-inner transition duration-200"
+                  className={`w-full bg-slate-50 border px-4 py-3 rounded-2xl text-xs text-slate-805 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:bg-white shadow-inner transition duration-200 ${
+                    evidenceError ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200'
+                  }`}
                 />
+                {evidenceError && (
+                  <p role="alert" className="text-[11px] font-semibold text-rose-600">
+                    {evidenceError}
+                  </p>
+                )}
               </div>
 
               <TacticalButton
@@ -1460,7 +1765,7 @@ export default function OfficerDashboard() {
                 disabled={isCapturing}
                 className="w-full py-3 rounded-2xl text-xs"
               >
-                SNAP & BROADCAST
+                SNAP &amp; UPLOAD EVIDENCE
               </TacticalButton>
             </div>
 
@@ -1470,21 +1775,50 @@ export default function OfficerDashboard() {
                 <span className="font-sans text-[10px] text-slate-400 uppercase tracking-widest font-black block">Evidence Broadcast Logs ({evidenceList.length})</span>
                 {evidenceList.map(ev => (
                   <div key={ev.id} className="bg-white border border-slate-100 rounded-2xl p-4 shadow-sm text-xs space-y-2 font-mono">
-                    <div className="flex justify-between items-center font-bold text-slate-800">
+                    <div className="flex justify-between items-center font-bold text-slate-800 gap-2">
                       <span className="truncate font-sans font-black">LOG: {ev.description}</span>
-                      <span className={`px-2.5 py-0.5 border rounded-full text-[8px] font-black ${
-                        ev.syncStatus === 'delivered' ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-sky-200 bg-sky-50 text-sky-600 animate-pulse'
+                      <span className={`px-2.5 py-0.5 border rounded-full text-[8px] font-black shrink-0 ${
+                        ev.syncStatus === 'delivered'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-600'
+                          : ev.syncStatus === 'failed'
+                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                            : 'border-sky-200 bg-sky-50 text-sky-600 animate-pulse'
                       }`}>
-                        {ev.syncStatus?.toUpperCase()}
+                        {(ev.syncStatus || 'queued').toUpperCase()}
                       </span>
                     </div>
+                    {ev.assignmentId && (
+                      <div className="text-[9px] text-sky-700 font-bold">
+                        MISSION LINKED: {ev.assignmentId}
+                      </div>
+                    )}
                     <div className="text-[9px] text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-150/50 select-all truncate">
                       SHA-256: {ev.hash}
                     </div>
-                    <div className="flex justify-between text-[9px] text-slate-400 pt-1 font-sans font-bold">
+                    <div className="flex justify-between items-center text-[9px] text-slate-400 pt-1 font-sans font-bold">
                       <span>TIME: {new Date(ev.timestamp).toLocaleTimeString()}</span>
-                      <span>LAT: {ev.locationLat?.toFixed(4)} LNG: {ev.locationLng?.toFixed(4)}</span>
+                      <span>
+                        {ev.locationLat != null && ev.locationLng != null
+                          ? `LAT: ${ev.locationLat.toFixed(4)} LNG: ${ev.locationLng.toFixed(4)}`
+                          : 'NO GPS TAG'}
+                      </span>
                     </div>
+                    {ev.syncStatus !== 'delivered' && token && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await EvidencePipeline.uploadViaRest(ev, getBackendUrl(), token);
+                          if (res.ok) {
+                            setEvidenceList(prev => prev.map(item => (item.id === ev.id ? { ...item, syncStatus: 'delivered' } : item)));
+                          } else {
+                            setEvidenceList(prev => prev.map(item => (item.id === ev.id ? { ...item, syncStatus: 'failed' } : item)));
+                          }
+                        }}
+                        className="w-full py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-sans text-[10px] font-black uppercase cursor-pointer"
+                      >
+                        Retry Evidence Upload
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

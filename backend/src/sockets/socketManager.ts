@@ -1,12 +1,13 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import crypto from 'crypto';
-import db, { getActiveDistrictId } from '../config/db';
+import db from '../config/db';
 import { HeartbeatService } from '../services/heartbeat/HeartbeatService';
 import { IncidentService } from '../services/incident/IncidentService';
 import { AuditService } from '../services/audit/AuditService';
 import { CloudSyncService } from '../services/sync/CloudSyncService';
-import { verifyJwtToken, AuthTokenPayload } from '../middleware/authMiddleware';
+import { AuthTokenPayload, resolveAuthoritativeUser, verifyJwtToken } from '../middleware/authMiddleware';
+import { canAccessIncident, isCityRole } from '../auth/permissions';
 import { UserRole } from '../types';
 
 interface ActiveSocketConnection {
@@ -14,7 +15,8 @@ interface ActiveSocketConnection {
   role: UserRole;
   teamId: string | null;
   districtId: string;
-  policeStationId?: string | null;
+  cityId: string | null;
+  policeStationId: string | null;
 }
 
 export class SocketManager {
@@ -24,14 +26,26 @@ export class SocketManager {
   private heartbeatInterval: NodeJS.Timeout | null = null;
 
   constructor(server: HttpServer) {
+    // SEC-03: Socket.IO CORS uses same allowlist as the HTTP server (env var or dev defaults)
+    const allowedOrigins: string[] = process.env.HERO_ALLOWED_ORIGINS
+      ? process.env.HERO_ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
+      : ['http://localhost:3000', 'http://localhost:5001', 'capacitor://localhost', 'http://localhost'];
+
     this.io = new Server(server, {
       cors: {
-        origin: '*',
+        origin: (origin, callback) => {
+          if (!origin) return callback(null, true);
+          if (allowedOrigins.includes(origin)) return callback(null, true);
+          if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(origin)) {
+            return callback(null, true);
+          }
+          callback(new Error(`CORS: socket origin '${origin}' is not permitted.`));
+        },
         methods: ['GET', 'POST']
       }
     });
 
-    // Enforce JWT authentication on every Socket.IO connection
+    // Enforce JWT authentication & authoritative DB scope hydration on every Socket.IO connection
     this.io.use((socket, next) => {
       const token =
         (socket.handshake.auth?.token as string | undefined) ||
@@ -45,26 +59,13 @@ export class SocketManager {
 
       try {
         const decoded = verifyJwtToken(token);
-        const dbUser = db.prepare(`
-          SELECT id, role, team_id as teamId, district_id as districtId, police_station_id as policeStationId
-          FROM users WHERE id = ?
-        `).get(decoded.id) as { id: string; role: UserRole; teamId: string | null; districtId: string; policeStationId?: string | null } | undefined;
-
-        if (!dbUser) {
-          return next(new Error('Unauthorized: User account not found.'));
+        const resolved = resolveAuthoritativeUser(decoded);
+        if (!resolved.user) {
+          return next(new Error(resolved.errorMessage || 'Forbidden: Invalid user scope.'));
         }
-
-        const effectiveDistrictId = dbUser.id === 'u_disp1' ? getActiveDistrictId() : dbUser.districtId;
-        socket.data.user = {
-          ...decoded,
-          role: dbUser.role,
-          teamId: dbUser.teamId,
-          districtId: effectiveDistrictId,
-          policeStationId: dbUser.policeStationId ?? decoded.policeStationId ?? null
-        } satisfies AuthTokenPayload;
-
+        socket.data.user = resolved.user;
         next();
-      } catch (err) {
+      } catch {
         return next(new Error('Forbidden: Invalid or expired socket token.'));
       }
     });
@@ -85,20 +86,49 @@ export class SocketManager {
     this.io.close();
   }
 
-  private districtGlobalRoom(districtId: string): string {
+  public districtGlobalRoom(districtId: string): string {
     return `district:${districtId}:global`;
   }
 
-  private districtDispatchersRoom(districtId: string): string {
+  public districtDispatchersRoom(districtId: string): string {
     return `district:${districtId}:dispatchers`;
   }
 
-  private districtTeamRoom(districtId: string, teamId: string): string {
+  public districtTeamRoom(districtId: string, teamId: string): string {
     return `district:${districtId}:team:${teamId}`;
+  }
+
+  public cityRoom(cityId: string): string {
+    return `city:${cityId}`;
   }
 
   public stationRoom(policeStationId: string): string {
     return `station:${policeStationId}`;
+  }
+
+  public userRoom(userId: string): string {
+    return `user:${userId}`;
+  }
+
+  private emitScopedEvent(
+    eventName: string,
+    payload: any,
+    scope: { districtId: string; cityId?: string | null; policeStationId?: string | null; teamId?: string | null; includeDistrictGlobal?: boolean }
+  ): void {
+    this.io.to('state_admins').emit(eventName, payload);
+    this.io.to(this.districtDispatchersRoom(scope.districtId)).emit(eventName, payload);
+    if (scope.includeDistrictGlobal) {
+      this.io.to(this.districtGlobalRoom(scope.districtId)).emit(eventName, payload);
+    }
+    if (scope.cityId) {
+      this.io.to(this.cityRoom(scope.cityId)).emit(eventName, payload);
+    }
+    if (scope.policeStationId) {
+      this.io.to(this.stationRoom(scope.policeStationId)).emit(eventName, payload);
+    }
+    if (scope.teamId) {
+      this.io.to(this.districtTeamRoom(scope.districtId, scope.teamId)).emit(eventName, payload);
+    }
   }
 
   private initHandlers() {
@@ -106,30 +136,45 @@ export class SocketManager {
       const authUser = socket.data.user as AuthTokenPayload;
       const { id: userId, role, teamId } = authUser;
       let districtId = authUser.districtId;
+      let cityId = authUser.cityId || null;
       let policeStationId = authUser.policeStationId || null;
 
-      console.log(`Authenticated socket connected: ${socket.id} (${userId}, ${role}, district=${districtId}${policeStationId ? `, station=${policeStationId}` : ''})`);
+      console.log(
+        `Authenticated socket connected: ${socket.id} (${userId}, ${role}, district=${districtId}${cityId ? `, city=${cityId}` : ''}${policeStationId ? `, station=${policeStationId}` : ''})`
+      );
 
-      // Register authenticated connection immediately & also support explicit 'register' idempotently
+      // Register authenticated connection & strictly derive room membership from trusted server context
       const registerConnection = () => {
-        this.connections.set(socket.id, { userId, role, teamId, districtId, policeStationId });
+        this.connections.set(socket.id, { userId, role, teamId, districtId, cityId, policeStationId });
         this.userSockets.set(userId, socket.id);
 
         db.prepare("UPDATE users SET status = 'Available' WHERE id = ?").run(userId);
 
-        if (teamId) {
-          socket.join(this.districtTeamRoom(districtId, teamId));
-        }
-        if (policeStationId) {
-          socket.join(this.stationRoom(policeStationId));
-        }
-        socket.join(this.districtGlobalRoom(districtId));
+        // Personal user room for direct alerts/missions
+        socket.join(this.userRoom(userId));
 
-        if (role === 'dispatcher' || role === 'station_commander' || role === 'state_admin') {
-          socket.join(this.districtDispatchersRoom(districtId));
-        }
         if (role === 'state_admin') {
           socket.join('state_admins');
+          socket.join(this.districtGlobalRoom(districtId));
+          socket.join(this.districtDispatchersRoom(districtId));
+          if (cityId) socket.join(this.cityRoom(cityId));
+          if (policeStationId) socket.join(this.stationRoom(policeStationId));
+        } else if (role === 'dispatcher') {
+          socket.join(this.districtGlobalRoom(districtId));
+          socket.join(this.districtDispatchersRoom(districtId));
+          if (cityId) socket.join(this.cityRoom(cityId));
+          if (policeStationId) socket.join(this.stationRoom(policeStationId));
+        } else if (isCityRole(role)) {
+          // City users strictly join only their authorized City room (never district:dispatchers or district:global)
+          if (cityId) socket.join(this.cityRoom(cityId));
+          if (policeStationId) socket.join(this.stationRoom(policeStationId));
+        } else if (role === 'station_commander') {
+          // Station Commanders strictly join their own station room (never district:dispatchers)
+          if (policeStationId) socket.join(this.stationRoom(policeStationId));
+        } else {
+          // Field Officers strictly join their assigned team and station rooms (never district:dispatchers or city admin rooms)
+          if (teamId) socket.join(this.districtTeamRoom(districtId, teamId));
+          if (policeStationId) socket.join(this.stationRoom(policeStationId));
         }
 
         AuditService.log(userId, `Socket connection established (Socket ID: ${socket.id})`, null, districtId);
@@ -137,36 +182,101 @@ export class SocketManager {
         const statusPayload = {
           userId,
           districtId,
+          cityId,
+          policeStationId,
           status: 'Available',
           lastHeartbeat: Date.now()
         };
-        this.io.to(this.districtGlobalRoom(districtId)).emit('officer:status_change', statusPayload);
-        this.io.to('state_admins').emit('officer:status_change', statusPayload);
+        this.emitScopedEvent('officer:status_change', statusPayload, {
+          districtId,
+          cityId,
+          policeStationId,
+          teamId
+        });
       };
 
       registerConnection();
 
       socket.on('register', () => {
-        // Re-join rooms safely using verified JWT identity (never trust client-supplied userId/role)
+        // Re-join rooms safely using verified server identity (never trust client-supplied rooms/roles)
         registerConnection();
       });
 
-      // Allow dispatchers / state_admin to switch active district room immediately for zero-latency SOS & live telemetry
+      // ONLY State Admin can switch active district room (District Dispatchers are locked to their assigned district)
       socket.on('dispatcher:switch_district', (data: { districtId?: string }) => {
-        if (role !== 'dispatcher' && role !== 'state_admin') return;
-        const nextDistrict = data?.districtId;
+        if (role !== 'state_admin') {
+          socket.emit('auth:error', { error: 'Forbidden: Only state_admin may switch district socket rooms.' });
+          return;
+        }
+        const nextDistrict = data?.districtId?.trim();
         if (!nextDistrict || nextDistrict === districtId) return;
+
+        const distExists = db.prepare('SELECT id FROM districts WHERE id = ?').get(nextDistrict);
+        if (!distExists) return;
 
         socket.leave(this.districtGlobalRoom(districtId));
         socket.leave(this.districtDispatchersRoom(districtId));
+        if (cityId) socket.leave(this.cityRoom(cityId));
+        if (policeStationId) socket.leave(this.stationRoom(policeStationId));
+
         districtId = nextDistrict;
-        this.connections.set(socket.id, { userId, role, teamId, districtId });
+        cityId = null;
+        policeStationId = null;
+        this.connections.set(socket.id, { userId, role, teamId, districtId, cityId, policeStationId });
         socket.join(this.districtGlobalRoom(districtId));
         socket.join(this.districtDispatchersRoom(districtId));
-        console.log(`Dispatcher ${userId} switched socket room to district=${districtId}`);
       });
 
-      // Handle heartbeat packet (always bind to authenticated userId)
+      // Allow State Admin or District Dispatcher (within their own district) to subscribe to a valid City room
+      socket.on('dispatcher:switch_city', (data: { cityId?: string }) => {
+        if (role !== 'state_admin' && role !== 'dispatcher') {
+          socket.emit('auth:error', { error: 'Forbidden: Unauthorized to switch city socket subscription.' });
+          return;
+        }
+        const nextCity = data?.cityId?.trim() || null;
+        if (nextCity) {
+          const cityRow = db.prepare('SELECT id, district_id as districtId FROM cities WHERE id = ?').get(nextCity) as
+            | { id: string; districtId: string }
+            | undefined;
+          if (!cityRow || (role !== 'state_admin' && cityRow.districtId !== districtId)) {
+            socket.emit('auth:error', { error: 'Forbidden: City does not belong to your district.' });
+            return;
+          }
+        }
+        if (cityId) socket.leave(this.cityRoom(cityId));
+        cityId = nextCity;
+        this.connections.set(socket.id, { userId, role, teamId, districtId, cityId, policeStationId });
+        if (cityId) socket.join(this.cityRoom(cityId));
+      });
+
+      // Allow State Admin, District Dispatcher, or City users to inspect a station room strictly within their authorised scope
+      socket.on('dispatcher:switch_station', (data: { policeStationId?: string }) => {
+        if (role !== 'state_admin' && role !== 'dispatcher' && !isCityRole(role)) {
+          socket.emit('auth:error', { error: 'Forbidden: Cannot switch station subscription.' });
+          return;
+        }
+        const nextSt = data?.policeStationId?.trim() || null;
+        if (nextSt) {
+          const stRow = db
+            .prepare('SELECT id, district_id as districtId, city_id as cityId FROM police_stations WHERE id = ?')
+            .get(nextSt) as { id: string; districtId: string; cityId?: string | null } | undefined;
+          if (!stRow) return;
+          if (role !== 'state_admin' && stRow.districtId !== districtId) {
+            socket.emit('auth:error', { error: 'Forbidden: Station belongs to another district.' });
+            return;
+          }
+          if (isCityRole(role) && stRow.cityId !== authUser.cityId) {
+            socket.emit('auth:error', { error: 'Forbidden: Station belongs to another jurisdiction.' });
+            return;
+          }
+        }
+        if (policeStationId) socket.leave(this.stationRoom(policeStationId));
+        policeStationId = nextSt;
+        this.connections.set(socket.id, { userId, role, teamId, districtId, cityId, policeStationId });
+        if (policeStationId) socket.join(this.stationRoom(policeStationId));
+      });
+
+      // Handle heartbeat packet -> routes telemetry to authorised State, District Dispatcher, City & Station rooms
       socket.on('heartbeat', (packet: {
         battery: number;
         status: string;
@@ -177,51 +287,84 @@ export class SocketManager {
           heading?: number;
           speed?: number;
           accuracy?: number;
-        };
+        } | null;
       }) => {
+        const hasValidLoc = Boolean(
+          packet?.location &&
+          typeof packet.location.lat === 'number' &&
+          Number.isFinite(packet.location.lat) &&
+          typeof packet.location.lng === 'number' &&
+          Number.isFinite(packet.location.lng)
+        );
+        const safeLocation = hasValidLoc ? packet.location! : undefined;
+
         HeartbeatService.recordHeartbeat({
           userId,
-          battery: packet.battery ?? 100,
-          status: packet.status || 'Available',
-          networkQuality: packet.networkQuality || 'Local LAN',
-          location: packet.location
+          battery: packet?.battery ?? 100,
+          status: packet?.status || 'Available',
+          networkQuality: packet?.networkQuality || 'Local LAN',
+          location: safeLocation
         });
 
+        const now = Date.now();
         const telemetryPayload = {
           userId,
           districtId,
-          battery: packet.battery,
-          status: packet.status,
-          networkQuality: packet.networkQuality,
-          location: packet.location || null,
-          lastHeartbeat: Date.now()
+          cityId,
+          policeStationId,
+          battery: packet?.battery ?? 100,
+          status: packet?.status || 'Available',
+          networkQuality: packet?.networkQuality || 'Local LAN',
+          location: safeLocation || null,
+          accuracy: safeLocation?.accuracy ?? null,
+          lastTelemetryAt: safeLocation ? now : null,
+          locationStatus: safeLocation ? 'live' : 'unavailable',
+          lastHeartbeat: now
         };
-        this.io.to(this.districtDispatchersRoom(districtId)).emit('officer:telemetry', telemetryPayload);
-        this.io.to('state_admins').emit('officer:telemetry', telemetryPayload);
+        this.emitScopedEvent('officer:telemetry', telemetryPayload, {
+          districtId,
+          cityId,
+          policeStationId
+        });
       });
 
-      // Handle SOS trigger (Priority 1) with acknowledgement
+      // Handle SOS trigger (Priority 1) with scoped hierarchy delivery
       socket.on('sos:trigger', (data: { id?: string; lat: number | null; lng: number | null }) => {
         try {
           const incident = IncidentService.triggerSOS(userId, data.lat ?? null, data.lng ?? null, districtId);
+          const incCityId = incident.cityId || cityId;
+          const incStationId = incident.policeStationId || policeStationId;
 
           const sosPayload = {
             incident,
             officerId: userId,
             districtId,
+            cityId: incCityId,
+            policeStationId: incStationId,
             status: 'Emergency'
           };
-          this.io.to(this.districtGlobalRoom(districtId)).emit('sos:broadcast', sosPayload);
-          this.io.to('state_admins').emit('sos:broadcast', sosPayload);
+          this.emitScopedEvent('sos:broadcast', sosPayload, {
+            districtId,
+            cityId: incCityId,
+            policeStationId: incStationId,
+            teamId,
+            includeDistrictGlobal: true
+          });
 
           const statusPayload = {
             userId,
             districtId,
+            cityId: incCityId,
+            policeStationId: incStationId,
             status: 'Emergency',
             lastHeartbeat: Date.now()
           };
-          this.io.to(this.districtGlobalRoom(districtId)).emit('officer:status_change', statusPayload);
-          this.io.to('state_admins').emit('officer:status_change', statusPayload);
+          this.emitScopedEvent('officer:status_change', statusPayload, {
+            districtId,
+            cityId: incCityId,
+            policeStationId: incStationId,
+            teamId
+          });
 
           socket.emit('sos:ack', {
             id: data.id || incident.id,
@@ -235,21 +378,12 @@ export class SocketManager {
         }
       });
 
-      // Allow dispatchers / state_admin to switch active station room cleanly
-      socket.on('dispatcher:switch_station', (data: { policeStationId?: string }) => {
-        if (role !== 'dispatcher' && role !== 'state_admin' && role !== 'station_commander') return;
-        const nextSt = data?.policeStationId || null;
-        if (policeStationId) socket.leave(this.stationRoom(policeStationId));
-        policeStationId = nextSt;
-        this.connections.set(socket.id, { userId, role, teamId, districtId, policeStationId });
-        if (policeStationId) socket.join(this.stationRoom(policeStationId));
-      });
-
-      // Handle Messages (Private / Team / Station / Broadcast) scoped to district
+      // Handle Messages (Private / Team / Station / City / Broadcast) with sender scope validation
       socket.on('message:send', (msg: {
         id: string;
         recipientId: string | null;
         teamId: string | null;
+        cityId?: string | null;
         policeStationId?: string | null;
         body: string;
         priority: number;
@@ -257,26 +391,59 @@ export class SocketManager {
       }) => {
         const timestamp = Date.now();
         try {
-          // Resolve 'hq' alias to this district's dispatcher so SQLite FK succeeds
           let resolvedRecipientId = msg.recipientId;
           if (resolvedRecipientId === 'hq') {
             const disp = db.prepare("SELECT id FROM users WHERE role = 'dispatcher' AND district_id = ? LIMIT 1").get(districtId) as
               | { id: string }
               | undefined;
             resolvedRecipientId = disp?.id || null;
+          } else if (resolvedRecipientId) {
+            const recUser = db
+              .prepare('SELECT id, district_id as districtId, city_id as cityId FROM users WHERE id = ?')
+              .get(resolvedRecipientId) as { id: string; districtId: string; cityId?: string | null } | undefined;
+            if (!recUser || (role !== 'state_admin' && recUser.districtId !== districtId)) {
+              socket.emit('message:ack', { id: msg.id, status: 'failed', error: 'Forbidden: Cross-district recipient' });
+              return;
+            }
           }
 
-          const targetStationId = msg.policeStationId ?? policeStationId ?? null;
+          let targetStationId = msg.policeStationId ?? policeStationId ?? null;
+          let targetCityId = msg.cityId ?? cityId ?? null;
+
+          if (targetStationId) {
+            const st = db
+              .prepare('SELECT id, district_id as districtId, city_id as cityId FROM police_stations WHERE id = ?')
+              .get(targetStationId) as { id: string; districtId: string; cityId?: string | null } | undefined;
+            if (!st || (role !== 'state_admin' && st.districtId !== districtId)) {
+              socket.emit('message:ack', { id: msg.id, status: 'failed', error: 'Forbidden: Station outside district scope' });
+              return;
+            }
+            if (isCityRole(role) && st.cityId !== authUser.cityId) {
+              socket.emit('message:ack', { id: msg.id, status: 'failed', error: 'Forbidden: Station outside city scope' });
+              return;
+            }
+            if (role === 'station_commander' && st.id !== authUser.policeStationId) {
+              socket.emit('message:ack', { id: msg.id, status: 'failed', error: 'Forbidden: Cross-station message denied' });
+              return;
+            }
+            if (!targetCityId && st.cityId) targetCityId = st.cityId;
+          }
+
+          if (targetCityId && isCityRole(role) && targetCityId !== authUser.cityId) {
+            socket.emit('message:ack', { id: msg.id, status: 'failed', error: 'Forbidden: Cross-city message denied' });
+            return;
+          }
 
           db.prepare(`
-            INSERT OR IGNORE INTO messages (id, sender_id, recipient_id, team_id, district_id, police_station_id, body, priority, timestamp, is_broadcast)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR IGNORE INTO messages (id, sender_id, recipient_id, team_id, district_id, city_id, police_station_id, body, priority, timestamp, is_broadcast)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             msg.id,
             userId,
             resolvedRecipientId,
             msg.teamId,
             districtId,
+            targetCityId,
             targetStationId,
             msg.body,
             msg.priority,
@@ -290,6 +457,7 @@ export class SocketManager {
             senderName: authUser.name,
             recipientId: resolvedRecipientId,
             districtId,
+            cityId: targetCityId,
             policeStationId: targetStationId,
             timestamp
           };
@@ -297,19 +465,26 @@ export class SocketManager {
           CloudSyncService.enqueue('message', msg.id, districtId, payload);
 
           if (msg.isBroadcast) {
-            socket.to(this.districtGlobalRoom(districtId)).emit('message:receive', payload);
+            if (targetCityId && isCityRole(role)) {
+              socket.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+            } else if (role === 'station_commander' && targetStationId) {
+              socket.to(this.stationRoom(targetStationId)).emit('message:receive', payload);
+              if (targetCityId) this.io.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+            } else {
+              socket.to(this.districtGlobalRoom(districtId)).emit('message:receive', payload);
+              if (targetCityId) socket.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+            }
           } else if (targetStationId) {
             this.io.to(this.stationRoom(targetStationId)).emit('message:receive', payload);
+            if (targetCityId) this.io.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+          } else if (targetCityId) {
+            this.io.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
           } else if (msg.teamId) {
             socket.to(this.districtTeamRoom(districtId, msg.teamId)).emit('message:receive', payload);
           } else if (resolvedRecipientId) {
-            const recipientSocketId = this.userSockets.get(resolvedRecipientId);
-            if (recipientSocketId) {
-              this.io.to(recipientSocketId).emit('message:receive', payload);
-            }
+            this.io.to(this.userRoom(resolvedRecipientId)).emit('message:receive', payload);
           }
 
-          // Dispatchers in the same district monitor all traffic
           this.io.to(this.districtDispatchersRoom(districtId)).emit('message:receive', payload);
 
           socket.emit('message:ack', { id: msg.id, status: 'delivered', timestamp });
@@ -319,10 +494,12 @@ export class SocketManager {
         }
       });
 
-      // Handle Evidence Transmissions with server-side SHA-256 verification
+      // Handle Evidence Transmissions -> routes to State Admin, District Dispatchers, City & Station rooms
       socket.on('evidence:send', (ev: {
         id: string;
         incidentId: string | null;
+        assignmentId?: string | null;
+        idempotencyKey?: string | null;
         description: string;
         filePath: string;
         hash: string;
@@ -331,6 +508,101 @@ export class SocketManager {
         timestamp: number;
       }) => {
         try {
+          if (!ev?.id || !ev?.filePath) {
+            socket.emit('evidence:ack', { id: ev?.id, status: 'failed', error: 'Invalid evidence payload.' });
+            return;
+          }
+
+          let resolvedIncidentId = ev.incidentId || null;
+          let resolvedAssignmentId = ev.assignmentId || null;
+          let targetCityId = cityId;
+          let targetStationId = policeStationId;
+
+          if (resolvedAssignmentId) {
+            const asnRow = db
+              .prepare(
+                `SELECT id, incident_id as incidentId, district_id as districtId, city_id as cityId,
+                        police_station_id as policeStationId, assignee_type as assigneeType, assignee_id as assigneeId
+                 FROM dispatch_assignments WHERE id = ?`
+              )
+              .get(resolvedAssignmentId) as
+              | {
+                  id: string;
+                  incidentId: string;
+                  districtId: string;
+                  cityId?: string | null;
+                  policeStationId?: string | null;
+                  assigneeType: string;
+                  assigneeId: string;
+                }
+              | undefined;
+            if (!asnRow || asnRow.districtId !== districtId) {
+              socket.emit('evidence:ack', {
+                id: ev.id,
+                status: 'failed',
+                error: 'Forbidden: Assignment is outside your scope.'
+              });
+              return;
+            }
+            if (
+              role === 'officer' &&
+              !(
+                (asnRow.assigneeType === 'officer' && asnRow.assigneeId === userId) ||
+                (asnRow.assigneeType === 'team' && teamId && asnRow.assigneeId === teamId)
+              )
+            ) {
+              socket.emit('evidence:ack', {
+                id: ev.id,
+                status: 'failed',
+                error: 'Forbidden: Officer can only attach evidence to their assigned mission.'
+              });
+              return;
+            }
+            if (!resolvedIncidentId) {
+              resolvedIncidentId = asnRow.incidentId;
+            }
+            targetCityId = asnRow.cityId ?? targetCityId;
+            targetStationId = asnRow.policeStationId ?? targetStationId;
+          }
+
+          if (resolvedIncidentId) {
+            const inc = IncidentService.getIncidentById(resolvedIncidentId);
+            if (!inc || !canAccessIncident(authUser, inc)) {
+              socket.emit('evidence:ack', {
+                id: ev.id,
+                status: 'failed',
+                error: 'Forbidden: Incident is outside your authority.'
+              });
+              return;
+            }
+            targetCityId = inc.cityId ?? targetCityId;
+            targetStationId = inc.policeStationId ?? targetStationId;
+          }
+
+          // Duplicate / idempotency check
+          const existingDup = db
+            .prepare(
+              `SELECT id, hash, hash_verified as hashVerified, incident_id as incidentId, assignment_id as assignmentId
+               FROM evidence
+               WHERE id = ? OR (? IS NOT NULL AND idempotency_key = ?)
+               LIMIT 1`
+            )
+            .get(ev.id, ev.idempotencyKey || null, ev.idempotencyKey || null) as
+            | { id: string; hash: string; hashVerified: number; incidentId: string | null; assignmentId: string | null }
+            | undefined;
+
+          if (existingDup) {
+            socket.emit('evidence:ack', {
+              id: ev.id,
+              storedId: existingDup.id,
+              status: 'delivered',
+              hash: existingDup.hash,
+              hashVerified: existingDup.hashVerified === 1,
+              duplicate: true
+            });
+            return;
+          }
+
           let finalHash = ev.hash;
           let hashVerified = 0;
 
@@ -350,38 +622,81 @@ export class SocketManager {
             }
           }
 
+          const safeTs = typeof ev.timestamp === 'number' && Number.isFinite(ev.timestamp) ? ev.timestamp : Date.now();
           db.prepare(`
-            INSERT OR IGNORE INTO evidence (id, officer_id, incident_id, district_id, description, file_path, hash, hash_verified, location_lat, location_lng, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR IGNORE INTO evidence (
+              id, officer_id, incident_id, assignment_id, idempotency_key,
+              district_id, description, file_path, hash, hash_verified, location_lat, location_lng, timestamp
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             ev.id,
             userId,
-            ev.incidentId,
+            resolvedIncidentId,
+            resolvedAssignmentId,
+            ev.idempotencyKey || ev.id,
             districtId,
-            ev.description,
+            ev.description || 'Field Evidence',
             ev.filePath,
             finalHash,
             hashVerified,
-            ev.locationLat,
-            ev.locationLng,
-            ev.timestamp
+            ev.locationLat ?? null,
+            ev.locationLng ?? null,
+            safeTs
           );
+
+          if (resolvedIncidentId) {
+            IncidentService.appendTimelineRecord({
+              incidentId: resolvedIncidentId,
+              assignmentId: resolvedAssignmentId,
+              districtId,
+              cityId: targetCityId,
+              policeStationId: targetStationId,
+              actorId: userId,
+              actorName: authUser.name,
+              actorRole: role,
+              eventType: 'evidence.uploaded',
+              summary: `Evidence ${ev.id} uploaded by ${authUser.name} (${ev.description || 'Field Evidence'})`,
+              details: {
+                evidenceId: ev.id,
+                assignmentId: resolvedAssignmentId,
+                hashVerified: hashVerified === 1,
+                lat: ev.locationLat ?? null,
+                lng: ev.locationLng ?? null
+              },
+              occurredAt: safeTs
+            });
+          }
 
           const storedEv = {
             ...ev,
+            incidentId: resolvedIncidentId,
+            assignmentId: resolvedAssignmentId,
             officerId: userId,
             districtId,
+            cityId: targetCityId,
+            policeStationId: targetStationId,
             hash: finalHash,
             hashVerified: hashVerified === 1
           };
 
           CloudSyncService.enqueue('evidence', ev.id, districtId, {
             ...storedEv,
-            // Avoid pushing multi-MB base64 inline in every queue entry if large; keep metadata + thumbnail/filePath
             filePath: ev.filePath
           });
 
-          this.io.to(this.districtDispatchersRoom(districtId)).emit('evidence:receive', storedEv);
+          this.emitScopedEvent('evidence:receive', storedEv, {
+            districtId,
+            cityId: targetCityId,
+            policeStationId: targetStationId
+          });
+          if (resolvedIncidentId) {
+            this.emitScopedEvent(
+              'timeline:updated',
+              { incidentId: resolvedIncidentId },
+              { districtId, cityId: targetCityId, policeStationId: targetStationId }
+            );
+          }
           socket.emit('evidence:ack', { id: ev.id, status: 'delivered', hash: finalHash, hashVerified: hashVerified === 1 });
 
           AuditService.log(
@@ -396,33 +711,52 @@ export class SocketManager {
         }
       });
 
-      // Handle Push-To-Talk voice streaming scoped by district, station, & optional channel
+      // Handle Push-To-Talk voice streaming scoped strictly by district / city / station
       socket.on('voice:chunk', (data: {
         audioData: string;
         channel?: string;
         policeStationId?: string | null;
       }) => {
         const channel = data.channel || 'Command';
-        const targetStation = data.policeStationId || policeStationId || null;
+        const targetStation =
+          role === 'station_commander'
+            ? authUser.policeStationId || null
+            : data.policeStationId || policeStationId || null;
         const voicePayload = {
           senderId: userId,
           senderName: authUser.name,
           channel,
           districtId,
+          cityId,
           policeStationId: targetStation,
           audioData: data.audioData
         };
         if (targetStation) {
           this.io.to(this.stationRoom(targetStation)).emit('voice:stream', voicePayload);
+          if (cityId) this.io.to(this.cityRoom(cityId)).emit('voice:stream', voicePayload);
+          this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
+        } else if (cityId && isCityRole(role)) {
+          this.io.to(this.cityRoom(cityId)).emit('voice:stream', voicePayload);
           this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
         } else {
           this.io.to(this.districtGlobalRoom(districtId)).emit('voice:stream', voicePayload);
         }
       });
 
-      // WebRTC call signaling (scoped within district)
+      // Helper verifying caller & callee share organisational scope before relaying WebRTC signaling
+      const getScopedCalleeSocket = (targetUserId: string): string | null => {
+        const targetSocketId = this.userSockets.get(targetUserId);
+        if (!targetSocketId) return null;
+        const targetConn = this.connections.get(targetSocketId);
+        if (!targetConn) return null;
+        if (role === 'state_admin' || targetConn.role === 'state_admin') return targetSocketId;
+        if (targetConn.districtId !== districtId) return null;
+        if (isCityRole(role) && targetConn.cityId && cityId && targetConn.cityId !== cityId) return null;
+        return targetSocketId;
+      };
+
       socket.on('call:request', (data: { calleeId: string; room: string }) => {
-        const targetSocketId = this.userSockets.get(data.calleeId);
+        const targetSocketId = getScopedCalleeSocket(data.calleeId);
         if (targetSocketId) {
           this.io.to(targetSocketId).emit('call:incoming', {
             callerId: userId,
@@ -432,21 +766,21 @@ export class SocketManager {
       });
 
       socket.on('call:accept', (data: { callerId: string; room: string }) => {
-        const targetSocketId = this.userSockets.get(data.callerId);
+        const targetSocketId = getScopedCalleeSocket(data.callerId);
         if (targetSocketId) {
           this.io.to(targetSocketId).emit('call:accepted', { calleeId: userId });
         }
       });
 
       socket.on('call:reject', (data: { callerId: string }) => {
-        const targetSocketId = this.userSockets.get(data.callerId);
+        const targetSocketId = getScopedCalleeSocket(data.callerId);
         if (targetSocketId) {
           this.io.to(targetSocketId).emit('call:rejected', { calleeId: userId });
         }
       });
 
       socket.on('call:hangup', (data: { calleeId: string }) => {
-        const targetSocketId = this.userSockets.get(data.calleeId);
+        const targetSocketId = getScopedCalleeSocket(data.calleeId);
         if (targetSocketId) {
           this.io.to(targetSocketId).emit('call:ended');
         }
@@ -458,17 +792,31 @@ export class SocketManager {
           console.log(`User ${conn.userId} disconnected socket ${socket.id}`);
           db.prepare("UPDATE users SET status = 'Offline' WHERE id = ?").run(conn.userId);
 
+          for (const room of socket.rooms) {
+            if (room !== socket.id) {
+              socket.leave(room);
+            }
+          }
+
           this.connections.delete(socket.id);
-          this.userSockets.delete(conn.userId);
+          if (this.userSockets.get(conn.userId) === socket.id) {
+            this.userSockets.delete(conn.userId);
+          }
 
           const offPayload = {
             userId: conn.userId,
             districtId: conn.districtId,
+            cityId: conn.cityId,
+            policeStationId: conn.policeStationId,
             status: 'Offline',
             lastHeartbeat: Date.now()
           };
-          this.io.to(this.districtGlobalRoom(conn.districtId)).emit('officer:status_change', offPayload);
-          this.io.to('state_admins').emit('officer:status_change', offPayload);
+          this.emitScopedEvent('officer:status_change', offPayload, {
+            districtId: conn.districtId,
+            cityId: conn.cityId,
+            policeStationId: conn.policeStationId,
+            teamId: conn.teamId
+          });
 
           AuditService.log(conn.userId, `Socket connection terminated (Socket ID: ${socket.id})`, null, conn.districtId);
         }
@@ -480,27 +828,54 @@ export class SocketManager {
     this.heartbeatInterval = setInterval(() => {
       const lostOfficers = HeartbeatService.checkTimeouts();
       for (const officer of lostOfficers) {
+        const officerScope = db
+          .prepare('SELECT city_id as cityId, police_station_id as policeStationId, team_id as teamId FROM users WHERE id = ?')
+          .get(officer.id) as { cityId?: string | null; policeStationId?: string | null; teamId?: string | null } | undefined;
+
+        const offCityId = officerScope?.cityId || null;
+        const offStationId = officerScope?.policeStationId || null;
+
         console.log(`[TIMEOUT] Officer ${officer.name} (ID: ${officer.id}) flagged as Lost Connection`);
 
         const lostPayload = {
           userId: officer.id,
           districtId: officer.districtId,
+          cityId: offCityId,
+          policeStationId: offStationId,
           status: 'Lost Connection',
           lastHeartbeat: Date.now()
         };
-        this.io.to(this.districtGlobalRoom(officer.districtId)).emit('officer:status_change', lostPayload);
-        this.io.to('state_admins').emit('officer:status_change', lostPayload);
+        this.emitScopedEvent('officer:status_change', lostPayload, {
+          districtId: officer.districtId,
+          cityId: offCityId,
+          policeStationId: offStationId,
+          teamId: officerScope?.teamId || null
+        });
 
         const warnPayload = {
           title: 'Officer Connection Lost',
           message: `Heartbeat timeout: Lost contact with ${officer.name}.`,
           officerId: officer.id,
           districtId: officer.districtId,
+          cityId: offCityId,
+          policeStationId: offStationId,
           timestamp: Date.now()
         };
-        this.io.to(this.districtDispatchersRoom(officer.districtId)).emit('incident:warning', warnPayload);
-        this.io.to('state_admins').emit('incident:warning', warnPayload);
+        this.emitScopedEvent('incident:warning', warnPayload, {
+          districtId: officer.districtId,
+          cityId: offCityId,
+          policeStationId: offStationId
+        });
       }
     }, 10000);
+    if (typeof this.heartbeatInterval.unref === 'function') {
+      this.heartbeatInterval.unref();
+    }
+    this.io.httpServer?.once('close', () => {
+      if (this.heartbeatInterval) {
+        clearInterval(this.heartbeatInterval);
+        this.heartbeatInterval = null;
+      }
+    });
   }
 }

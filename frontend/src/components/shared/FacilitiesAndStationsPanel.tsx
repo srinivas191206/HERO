@@ -394,7 +394,14 @@ export const FacilitiesAndStationsPanel: React.FC<FacilitiesAndStationsPanelProp
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="text-xs font-black text-slate-900 truncate">{st.name} PS</h4>
+                    <h4 className="text-xs font-black text-slate-900 truncate">
+                      {st.id === 'ps_kkd_aditya_hackathon' ? st.name : `${st.name} PS`}
+                    </h4>
+                    {st.id === 'ps_kkd_aditya_hackathon' && (
+                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-violet-100 border border-violet-300 text-violet-900 text-[9px] font-black uppercase">
+                        Campus Test / Hackathon Workspace
+                      </span>
+                    )}
                     <div className="text-[10px] text-slate-500 font-semibold truncate">
                       {st.circleName ? `Circle: ${st.circleName}` : st.districtName}
                       {st.mandalName ? ` • ${st.mandalName}` : ''}

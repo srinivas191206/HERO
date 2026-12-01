@@ -25,6 +25,8 @@ const History = () => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [audioObject, setAudioObject] = useState<HTMLAudioElement | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [remoteLoadError, setRemoteLoadError] = useState<string | null>(null);
 
   const deleteEvent = (id: string) => {
     const updated = events.filter(e => e.id !== id);
@@ -33,12 +35,11 @@ const History = () => {
     toast.success('Incident log removed');
   };
 
-  const clearAll = () => {
-    if (confirm('Are you sure you want to permanently clear all security logs?')) {
-      setEvents([]);
-      localStorage.removeItem('guardian_sos_history');
-      toast.success('Security archive cleared');
-    }
+  const executeClearAll = () => {
+    setEvents([]);
+    localStorage.removeItem('guardian_sos_history');
+    setConfirmClearAll(false);
+    toast.success('Security archive cleared');
   };
 
   const playRecording = async (id: string, path: string) => {
@@ -136,8 +137,10 @@ const History = () => {
         merged.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
         setEvents(merged);
+        setRemoteLoadError(null);
       } catch (err) {
         console.error('Error fetching history:', err);
+        setRemoteLoadError('Cloud archive unreachable; displaying locally cached SOS history.');
       } finally {
         setLoading(false);
       }
@@ -152,7 +155,7 @@ const History = () => {
       <header className="px-5 pt-6 pb-4 border-b border-border/10 bg-background/60 backdrop-blur-xl sticky top-0 z-50">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Link to="/" className="p-2 -ml-2 rounded-xl hover:bg-secondary/50 transition-colors">
+            <Link to="/" aria-label="Back to SafeWalk Home" className="p-2 -ml-2 rounded-xl hover:bg-secondary/50 transition-colors">
               <ArrowLeft className="w-6 h-6" />
             </Link>
             <div>
@@ -162,7 +165,9 @@ const History = () => {
           </div>
           {events.length > 0 && (
             <button
-              onClick={clearAll}
+              type="button"
+              aria-label="Clear all local security logs"
+              onClick={() => setConfirmClearAll(prev => !prev)}
               className="p-3 rounded-2xl bg-destructive/10 text-destructive hover:bg-destructive/20 transition-all active:scale-90"
             >
               <Trash2 className="w-5 h-5" />
@@ -172,6 +177,34 @@ const History = () => {
       </header>
 
       <div className="flex-1 space-y-6 px-5 py-6">
+        {confirmClearAll && (
+          <div role="alertdialog" aria-label="Confirm archive deletion" className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 space-y-3">
+            <p className="text-xs font-bold text-foreground">
+              Permanently clear all locally saved SOS history logs?
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={executeClearAll}
+                className="flex-1 py-2 rounded-xl bg-destructive text-destructive-foreground text-xs font-black uppercase tracking-wider"
+              >
+                Confirm Clear All
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className="flex-1 py-2 rounded-xl bg-secondary text-secondary-foreground text-xs font-bold"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {remoteLoadError && (
+          <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-200">
+            {remoteLoadError}
+          </div>
+        )}
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
             <div className="w-12 h-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
@@ -260,6 +293,8 @@ const History = () => {
                         {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                       </button>
                       <button
+                        type="button"
+                        aria-label={`Delete log ${event.id}`}
                         onClick={() => deleteEvent(event.id)}
                         className="w-12 flex items-center justify-center bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/10 rounded-2xl transition-all"
                       >
