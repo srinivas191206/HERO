@@ -1,7 +1,9 @@
 import type L from 'leaflet';
 
 export const OFFLINE_TILE_CACHE_NAME = 'hero-offline-map-tiles-v1';
-const ROUTE_CACHE_STORAGE_KEY = 'hero_cached_rescue_routes_v1';
+// v2: v1 keys ignored the route origin, so a cached route could be
+// redrawn from a different officer position. Old entries are abandoned.
+const ROUTE_CACHE_STORAGE_KEY = 'hero_cached_rescue_routes_v2';
 
 export interface NavigationVector {
   distanceMeters: number;
@@ -66,9 +68,16 @@ export function computeNavigationVector(
 
 export function lonLatToTile(lat: number, lng: number, zoom: number): { x: number; y: number; z: number } {
   const n = Math.pow(2, zoom);
-  const x = Math.floor(((lng + 180) / 360) * n);
-  const latRad = (lat * Math.PI) / 180;
-  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+  // Wrap longitude into [-180, 180) and clamp latitude to the Web
+  // Mercator limit so x/y always land inside [0, n).
+  const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
+  const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+  const x = Math.min(n - 1, Math.max(0, Math.floor(((wrappedLng + 180) / 360) * n)));
+  const latRad = (clampedLat * Math.PI) / 180;
+  const y = Math.min(
+    n - 1,
+    Math.max(0, Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n))
+  );
   return { x, y, z: zoom };
 }
 
@@ -94,11 +103,15 @@ export async function precacheDistrictAreaTiles(
   }
 
   const cache = await caches.open(OFFLINE_TILE_CACHE_NAME);
+  // Street-level coverage around the operating area (e.g. the venue
+  // campus) matters more offline than a wide low-zoom blanket:
+  // 77 tiles total, still a small one-off download.
   const zoomRadii: Array<{ zoom: number; radius: number }> = [
-    { zoom: 12, radius: 1 },
     { zoom: 13, radius: 1 },
-    { zoom: 14, radius: 2 },
-    { zoom: 15, radius: 1 }
+    { zoom: 14, radius: 1 },
+    { zoom: 15, radius: 2 },
+    { zoom: 16, radius: 2 },
+    { zoom: 17, radius: 1 }
   ];
 
   const tileUrls: string[] = [];
@@ -108,7 +121,8 @@ export async function precacheDistrictAreaTiles(
       for (let dy = -radius; dy <= radius; dy++) {
         const x = center.x + dx;
         const y = center.y + dy;
-        if (x < 0 || y < 0) continue;
+        const maxTile = Math.pow(2, zoom);
+        if (x < 0 || y < 0 || x >= maxTile || y >= maxTile) continue;
         tileUrls.push(
           urlTemplate
             .replace('{z}', String(zoom))
@@ -223,7 +237,11 @@ export async function computeRescueRoute(
   incidentKey = 'active'
 ): Promise<ComputedRouteResult> {
   const vector = computeNavigationVector(fromLat, fromLng, toLat, toLng);
-  const cacheKey = `${incidentKey}:${toLat.toFixed(4)},${toLng.toFixed(4)}`;
+  // Origin is part of the key: the same incident routed from a moved
+  // officer position is a different route. ~11 m rounding at 4 dp.
+  const cacheKey =
+    `${incidentKey}:${fromLat.toFixed(4)},${fromLng.toFixed(4)}` +
+    `->${toLat.toFixed(4)},${toLng.toFixed(4)}`;
 
   const readCachedRoute = (): ComputedRouteResult | null => {
     try {

@@ -63,10 +63,10 @@ export default function FullScreenExplorer3DPage() {
             <Compass className="w-5 h-5 text-sky-400" />
             <div>
               <h1 className="text-sm font-black uppercase tracking-wider leading-none">
-                HERO 3D GIS &amp; ULPIN Vertical Property Explorer
+                HERO 3D GIS
               </h1>
               <p className="text-[10px] text-slate-300 mt-0.5">
-                Andhra Pradesh 28-District Spatial Engine • Floor-by-Floor Tactical Inspection
+                Andhra Pradesh districts, buildings and facilities
               </p>
             </div>
           </div>
@@ -86,7 +86,7 @@ export default function FullScreenExplorer3DPage() {
             <option value="">All 28 AP Districts (State View)</option>
             {AP_DISTRICTS.map(d => (
               <option key={d.district} value={d.district}>
-                {d.district} ({d.code}) {d.peakTmax != null ? `· ${d.peakTmax}°C` : ''}
+                {d.district} ({d.code})
               </option>
             ))}
           </select>

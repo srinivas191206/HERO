@@ -37,8 +37,6 @@ export function updateLevelSelector(building, activeLevel = 'all') {
   for (let fl = levelsCount; fl >= 1; fl--) {
     floorList.push(String(fl));
   }
-  floorList.push('G');
-  floorList.push('B1');
 
   let buttonsHtml = '';
   floorList.forEach(fl => {

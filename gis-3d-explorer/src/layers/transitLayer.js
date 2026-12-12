@@ -5,6 +5,7 @@ const BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_UR
 let stationsDataSource = null;
 let busDataSource = null;
 let hospitalsDataSource = null;
+let policeDataSource = null;
 
 export async function createTransitLayers(viewer, onSelectFacility) {
   // 1. Railway Stations (Railway line tracks removed per user request, station names and pins preserved)
@@ -148,7 +149,52 @@ export async function createTransitLayers(viewer, onSelectFacility) {
     console.warn('Failed to load hospitals:', e);
   }
 
+  // 5. Police stations near campus/Kakinada (emergency_facilities.geojson)
+  policeDataSource = new Cesium.CustomDataSource('police-stations');
+  try {
+    const res = await fetch(`${BASE_URL}data/emergency_facilities.geojson`);
+    if (res.ok) {
+      const data = await res.json();
+      data.features
+        .filter((f) => f.properties.category === 'police_station')
+        .forEach((feature, idx) => {
+          const [lon, lat] = feature.geometry.coordinates;
+          const props = feature.properties;
+          policeDataSource.entities.add({
+            id: `police-${props.code || idx}`,
+            name: props.name,
+            position: Cesium.Cartesian3.fromDegrees(lon, lat, 30),
+            point: {
+              pixelSize: 9,
+              color: Cesium.Color.fromCssColorString('#2563eb'),
+              outlineColor: Cesium.Color.WHITE,
+              outlineWidth: 2,
+              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 40000)
+            },
+            label: {
+              text: props.name.toUpperCase(),
+              font: 'bold 10px -apple-system, sans-serif',
+              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              fillColor: Cesium.Color.WHITE,
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 3,
+              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+              pixelOffset: new Cesium.Cartesian2(0, -12),
+              showBackground: true,
+              backgroundColor: Cesium.Color.fromCssColorString('#172554').withAlpha(0.85),
+              backgroundPadding: new Cesium.Cartesian2(5, 3),
+              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 20000)
+            },
+            properties: new Cesium.PropertyBag({ ...props, facilityType: 'Police Station', centroid: [lon, lat] })
+          });
+        });
+    }
+  } catch (e) {
+    console.warn('Failed to load police stations:', e);
+  }
+
   await viewer.dataSources.add(stationsDataSource);
+  await viewer.dataSources.add(policeDataSource);
   await viewer.dataSources.add(busDataSource);
   await viewer.dataSources.add(hospitalsDataSource);
 
@@ -169,4 +215,5 @@ export function setBusStandsVisibility(visible) {
 
 export function setHospitalsVisibility(visible) {
   if (hospitalsDataSource) hospitalsDataSource.show = visible;
+  if (policeDataSource) policeDataSource.show = visible;
 }

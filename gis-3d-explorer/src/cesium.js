@@ -32,6 +32,9 @@ export async function initCesiumViewer(containerId, onCoordUpdate) {
   viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#1e293b');
   viewer.scene.backgroundColor = Cesium.Color.BLACK;
   viewer.scene.skyBox.show = true;
+  // Keep the demo in-region: no whole-world zoom-out, no ground clipping.
+  viewer.scene.screenSpaceCameraController.minimumZoomDistance = 80;
+  viewer.scene.screenSpaceCameraController.maximumZoomDistance = 900000;
 
   // Setup Base Satellite Imagery
   await setupImageryLayers(viewer);

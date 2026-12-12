@@ -1,0 +1,1093 @@
+{
+  "type": "FeatureCollection",
+  "name": "Emergency_Facilities_Aditya_Kakinada",
+  "metadata": {
+    "title": "Emergency facilities near Aditya campus + Kakinada",
+    "cleaned": "scripts/clean-geojson.mjs",
+    "coordinate_precision": "6dp",
+    "notes": "Combined from existing repo seed data (hospitals/bus/rail/landmarks) and the AP police-station dataset. data_status=seed means demo seed values, verify before operational use. No locations invented."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2395,
+          16.972
+        ]
+      },
+      "properties": {
+        "name": "Government General Hospital (GGH Kakinada / RMC)",
+        "display_name": "Government General Hospital (GGH Kakinada / RMC)",
+        "category": "hospital",
+        "data_status": "seed",
+        "beds": 1500,
+        "emergency": "24/7 Level-1 Trauma Care",
+        "address": "Rangaraya Medical College Campus, Kakinada"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.241,
+          16.985
+        ]
+      },
+      "properties": {
+        "name": "Medicover Hospitals, Kakinada",
+        "display_name": "Medicover Hospitals, Kakinada",
+        "category": "hospital",
+        "data_status": "seed",
+        "beds": 350,
+        "emergency": "24/7 Advanced Critical & Cardiac Care",
+        "address": "Bhanugudi Junction Road, Kakinada"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.245,
+          16.978
+        ]
+      },
+      "properties": {
+        "name": "Apollo Specialty Hospital, Kakinada",
+        "display_name": "Apollo Specialty Hospital, Kakinada",
+        "category": "hospital",
+        "data_status": "seed",
+        "beds": 200,
+        "emergency": "24/7 Emergency & Ambulance Helpline",
+        "address": "Main Road, Surya Rao Peta, Kakinada"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.237,
+          16.974
+        ]
+      },
+      "properties": {
+        "name": "Inodaya Super Specialty Hospital",
+        "display_name": "Inodaya Super Specialty Hospital",
+        "category": "hospital",
+        "data_status": "seed",
+        "beds": 180,
+        "emergency": "24/7 Stroke & Cardiac Emergency",
+        "address": "Cinema Road, Kakinada"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.068,
+          17.0885
+        ]
+      },
+      "properties": {
+        "name": "Aditya Campus Health Center & Emergency Ward",
+        "display_name": "Aditya Campus Health Center & Emergency Ward",
+        "category": "hospital",
+        "data_status": "seed",
+        "beds": 40,
+        "emergency": "24/7 Campus Ambulance & Doctor Facility",
+        "address": "Near Cotton Bhavan, Aditya University, Surampalem"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2385,
+          16.961
+        ]
+      },
+      "properties": {
+        "name": "Kakinada APSRTC Central Bus Station (RTC Complex)",
+        "display_name": "Kakinada APSRTC Central Bus Station (RTC Complex)",
+        "category": "bus_station",
+        "data_status": "seed",
+        "operator": "APSRTC",
+        "location": "Cinema Road / Main Road, Kakinada"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0691,
+          17.0894
+        ]
+      },
+      "properties": {
+        "name": "Aditya Campus Bus Fleet Transportation Hub",
+        "display_name": "Aditya Campus Bus Fleet Transportation Hub",
+        "category": "bus_station",
+        "data_status": "seed",
+        "operator": "Aditya Educational Institutions",
+        "location": "Surampalem Campus"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.166,
+          17.054
+        ]
+      },
+      "properties": {
+        "name": "Samalkot APSRTC Bus Stand",
+        "display_name": "Samalkot APSRTC Bus Stand",
+        "category": "bus_station",
+        "data_status": "seed",
+        "operator": "APSRTC",
+        "location": "Station Road, Samalkot"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.135,
+          17.081
+        ]
+      },
+      "properties": {
+        "name": "Peddapuram APSRTC Bus Station",
+        "display_name": "Peddapuram APSRTC Bus Station",
+        "category": "bus_station",
+        "data_status": "seed",
+        "operator": "APSRTC",
+        "location": "Main Road, Peddapuram"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.1695,
+          17.052
+        ]
+      },
+      "properties": {
+        "name": "Samalkot Junction Railway Station (SLO)",
+        "display_name": "Samalkot Junction Railway Station (SLO)",
+        "category": "railway_station",
+        "data_status": "seed",
+        "code": "SLO",
+        "platforms": 5
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2335,
+          16.9535
+        ]
+      },
+      "properties": {
+        "name": "Kakinada Town Railway Station (CCT)",
+        "display_name": "Kakinada Town Railway Station (CCT)",
+        "category": "railway_station",
+        "data_status": "seed",
+        "code": "CCT",
+        "platforms": 4
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.268,
+          16.9845
+        ]
+      },
+      "properties": {
+        "name": "Kakinada Port Railway Station (COA)",
+        "display_name": "Kakinada Port Railway Station (COA)",
+        "category": "railway_station",
+        "data_status": "seed",
+        "code": "COA",
+        "platforms": 3
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.138,
+          17.078
+        ]
+      },
+      "properties": {
+        "name": "Peddapuram Passenger Railway Station",
+        "display_name": "Peddapuram Passenger Railway Station",
+        "category": "railway_station",
+        "data_status": "seed",
+        "code": "PDP",
+        "platforms": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06686,
+          17.08799
+        ]
+      },
+      "properties": {
+        "name": "Cotton Bhavan (Admin Headquarters)",
+        "display_name": "Cotton Bhavan (Admin Headquarters)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Central administrative headquarters, Chairman Chambers & Principal Directorate.",
+        "group": "Aditya University / Administration"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06738,
+          17.08745
+        ]
+      },
+      "properties": {
+        "name": "Hanuman Temple (Campus Temple)",
+        "display_name": "Hanuman Temple (Campus Temple)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Campus Sri Hanuman Temple along the main entrance boulevard.",
+        "group": "Aditya University / Spiritual"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0688,
+          17.08725
+        ]
+      },
+      "properties": {
+        "name": "Technical Hub (T-Hub)",
+        "display_name": "Technical Hub (T-Hub)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Premier skill development, AI incubator & corporate technology certification hub.",
+        "group": "Aditya University / Innovation"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06675,
+          17.0898
+        ]
+      },
+      "properties": {
+        "name": "Petroleum Technology Building (AEC)",
+        "display_name": "Petroleum Technology Building (AEC)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Department of Petroleum Technology, Petrochemical labs & drilling rigs.",
+        "group": "Aditya University / Engineering"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0674,
+          17.09089
+        ]
+      },
+      "properties": {
+        "name": "Aditya University Administrative Tower",
+        "display_name": "Aditya University Administrative Tower",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Central collegiate tower & Vice-Chancellor academic senate.",
+        "group": "Aditya University / Academic Directorate"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.071,
+          17.09065
+        ]
+      },
+      "properties": {
+        "name": "Aditya Polytechnic Colleges Block",
+        "display_name": "Aditya Polytechnic Colleges Block",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Diploma in Engineering, mechanical workshops & drafting labs.",
+        "group": "Aditya University / Technical Education"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0728,
+          17.0899
+        ]
+      },
+      "properties": {
+        "name": "Aditya College of Pharmacy Block",
+        "display_name": "Aditya College of Pharmacy Block",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Faculty of Pharmaceutical Sciences, Pharmacology & medicinal chemistry.",
+        "group": "Aditya University / Pharmacy & Health"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0695,
+          17.09195
+        ]
+      },
+      "properties": {
+        "name": "MANGO PARK Block, ACET",
+        "display_name": "MANGO PARK Block, ACET",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Aditya College of Engineering & Technology (ACET) campus block.",
+        "group": "Aditya University / ACET"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0667,
+          17.09362
+        ]
+      },
+      "properties": {
+        "name": "Newton Bhavan (Core Engineering)",
+        "display_name": "Newton Bhavan (Core Engineering)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Computer Science, AI & core engineering laboratory blocks.",
+        "group": "Aditya University / Engineering Labs"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06616,
+          17.09318
+        ]
+      },
+      "properties": {
+        "name": "James Watt Bhavan (Mechanical Block)",
+        "display_name": "James Watt Bhavan (Mechanical Block)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Thermal engineering, CAD/CAM, robotics & machine tool workshops.",
+        "group": "Aditya University / Mechanical & Automation"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06662,
+          17.09314
+        ]
+      },
+      "properties": {
+        "name": "Ramanujan Bhavan (Basic Sciences)",
+        "display_name": "Ramanujan Bhavan (Basic Sciences)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Mathematics, physics, chemistry labs and first-year undergraduate lecture halls.",
+        "group": "Aditya University / Sciences"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06627,
+          17.08829
+        ]
+      },
+      "properties": {
+        "name": "K.L. Rao Bhavan (Civil Engineering)",
+        "display_name": "K.L. Rao Bhavan (Civil Engineering)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Civil engineering block, soil mechanics labs & structural test facility.",
+        "group": "Aditya University / Civil"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06632,
+          17.08782
+        ]
+      },
+      "properties": {
+        "name": "Ratan Tata Bhavan (Electrical & IT)",
+        "display_name": "Ratan Tata Bhavan (Electrical & IT)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Electrical, electronics, microprocessors and AI incubator.",
+        "group": "Aditya University / Electrical & Computing"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0658,
+          17.0952
+        ]
+      },
+      "properties": {
+        "name": "Polavaram Project Model Pavilion",
+        "display_name": "Polavaram Project Model Pavilion",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Full-scale working hydraulic simulation model of the Polavaram Dam project.",
+        "group": "Aditya University / Landmark"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0694,
+          17.0955
+        ]
+      },
+      "properties": {
+        "name": "Aditya Bridge Promenade",
+        "display_name": "Aditya Bridge Promenade",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Scenic bridge overpass crossing the campus lake.",
+        "group": "Aditya University / Landmark"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06821,
+          17.09168
+        ]
+      },
+      "properties": {
+        "name": "Girls Hostel Residence",
+        "display_name": "Girls Hostel Residence",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Secure on-campus student residential hostel with dining hall.",
+        "group": "Aditya University / Residential"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.068,
+          17.0885
+        ]
+      },
+      "properties": {
+        "name": "Aditya Campus Health Center & Hospital",
+        "display_name": "Aditya Campus Health Center & Hospital",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "24/7 campus hospital, emergency pharmacy & resident doctor clinic.",
+        "group": "Healthcare / Surampalem"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.1695,
+          17.052
+        ]
+      },
+      "properties": {
+        "name": "Samalkot Junction Railway Station (SLO)",
+        "display_name": "Samalkot Junction Railway Station (SLO)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Key junction station on Howrah-Chennai mainline connecting Surampalem & Kakinada.",
+        "group": "Railways / Major Junction"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2335,
+          16.9535
+        ]
+      },
+      "properties": {
+        "name": "Kakinada Town Railway Station (CCT)",
+        "display_name": "Kakinada Town Railway Station (CCT)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Primary passenger railway terminal in downtown Kakinada.",
+        "group": "Railways / Terminal"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.268,
+          16.9845
+        ]
+      },
+      "properties": {
+        "name": "Kakinada Port Railway Station (COA)",
+        "display_name": "Kakinada Port Railway Station (COA)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Deep water port rail terminus handling passenger expresses and freight.",
+        "group": "Railways / Harbor Terminal"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.138,
+          17.078
+        ]
+      },
+      "properties": {
+        "name": "Peddapuram Railway Station",
+        "display_name": "Peddapuram Railway Station",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Local railway station serving Peddapuram and surrounding towns.",
+        "group": "Railways / Local Station"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2385,
+          16.961
+        ]
+      },
+      "properties": {
+        "name": "Kakinada APSRTC Central Bus Station (RTC Complex)",
+        "display_name": "Kakinada APSRTC Central Bus Station (RTC Complex)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Interstate APSRTC bus terminus connecting all major cities across AP & Telangana.",
+        "group": "Bus Terminal / State Transport"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.0691,
+          17.0894
+        ]
+      },
+      "properties": {
+        "name": "Aditya Campus Bus Fleet Hub",
+        "display_name": "Aditya Campus Bus Fleet Hub",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Massive institutional bus terminus parking and dispatching 250+ student buses daily.",
+        "group": "Bus Terminal / Campus Transit"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.166,
+          17.054
+        ]
+      },
+      "properties": {
+        "name": "Samalkot Bus Stand",
+        "display_name": "Samalkot Bus Stand",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Regional transit hub connecting to Kakinada, Surampalem and Rajahmundry.",
+        "group": "Bus Terminal / Regional"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2395,
+          16.972
+        ]
+      },
+      "properties": {
+        "name": "Government General Hospital (GGH Kakinada)",
+        "display_name": "Government General Hospital (GGH Kakinada)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "1,500-bed premier government teaching hospital and Level-1 trauma center.",
+        "group": "Hospitals / Tertiary Care"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.241,
+          16.985
+        ]
+      },
+      "properties": {
+        "name": "Medicover Hospitals, Kakinada",
+        "display_name": "Medicover Hospitals, Kakinada",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Advanced super-specialty hospital with 24/7 cardiac and critical care.",
+        "group": "Hospitals / Multi-Specialty"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.245,
+          16.978
+        ]
+      },
+      "properties": {
+        "name": "Apollo Specialty Hospital, Kakinada",
+        "display_name": "Apollo Specialty Hospital, Kakinada",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Premier multi-specialty healthcare center in Kakinada.",
+        "group": "Hospitals / Multi-Specialty"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.278,
+          16.984
+        ]
+      },
+      "properties": {
+        "name": "Kakinada Deep Water Port",
+        "display_name": "Kakinada Deep Water Port",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Major deep water port handling petroleum, fertilizers, and cargo.",
+        "group": "Maritime / Infrastructure"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2475,
+          16.9891
+        ]
+      },
+      "properties": {
+        "name": "Kakinada District Collectorate",
+        "display_name": "Kakinada District Collectorate",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Administrative headquarters and Disaster Management Command Hub of Kakinada District.",
+        "group": "Government / Administrative"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2415,
+          16.9785
+        ]
+      },
+      "properties": {
+        "name": "JNTU Kakinada (JNTUK)",
+        "display_name": "JNTU Kakinada (JNTUK)",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Renowned technological university campus established in 1946.",
+        "group": "University / Engineering"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.2382,
+          16.9805
+        ]
+      },
+      "properties": {
+        "name": "Bhanugudi Junction",
+        "display_name": "Bhanugudi Junction",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Major commercial road nexus connecting Main Road and Cinema Road.",
+        "group": "Urban / Road Junction"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.261,
+          17.0012
+        ]
+      },
+      "properties": {
+        "name": "Kakinada Beach & NTR Beach Promenade",
+        "display_name": "Kakinada Beach & NTR Beach Promenade",
+        "category": "landmark",
+        "data_status": "seed",
+        "description": "Scenic coastline on the Bay of Bengal and tourist beachfront.",
+        "group": "Coastal / Tourism"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.06686,
+          17.08799
+        ]
+      },
+      "properties": {
+        "name": "Aditya Hackathon Police Station",
+        "display_name": "Aditya Hackathon Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "ADITYA-HACK",
+        "district": "Kakinada",
+        "phone": "0884-2300100"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.046288,
+          16.96312
+        ]
+      },
+      "properties": {
+        "name": "Biccavolu Police Station",
+        "display_name": "Biccavolu Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "BICCAVOLU",
+        "district": "East Godavari",
+        "phone": "9440904851"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.000483,
+          16.90707
+        ]
+      },
+      "properties": {
+        "name": "Rayavaram Police Station",
+        "display_name": "Rayavaram Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "RAYAVARAM",
+        "district": "East Godavari",
+        "phone": "9440904843"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.243038,
+          16.996551
+        ]
+      },
+      "properties": {
+        "name": "Sarpavaram Police Station",
+        "display_name": "Sarpavaram Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "SARPAVARAM",
+        "district": "Kakinada",
+        "phone": "9440796554"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.228744,
+          16.969766
+        ]
+      },
+      "properties": {
+        "name": "Indrapalem Police Station",
+        "display_name": "Indrapalem Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "INDRAPALEM",
+        "district": "Kakinada",
+        "phone": "9440796555"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.168336,
+          16.901147
+        ]
+      },
+      "properties": {
+        "name": "Karapa Police Station",
+        "display_name": "Karapa Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "KARAPA",
+        "district": "Kakinada",
+        "phone": "9440796557"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.134573,
+          16.952946
+        ]
+      },
+      "properties": {
+        "name": "Pedapudi Police Station",
+        "display_name": "Pedapudi Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "PEDAPUDI",
+        "district": "Kakinada",
+        "phone": "9440904840"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.14308,
+          17.075956
+        ]
+      },
+      "properties": {
+        "name": "Peddapuram Police Station",
+        "display_name": "Peddapuram Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "PEDDAPURAM",
+        "district": "Kakinada",
+        "phone": "9440904846"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.172462,
+          17.059404
+        ]
+      },
+      "properties": {
+        "name": "Samalkota Police Station",
+        "display_name": "Samalkota Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "SAMALKOTA",
+        "district": "Kakinada",
+        "phone": "9440796568"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.248188,
+          17.028821
+        ]
+      },
+      "properties": {
+        "name": "Thimmapuram Police Station",
+        "display_name": "Thimmapuram Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "THIMMAPURAM",
+        "district": "Kakinada",
+        "phone": "9440796556"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.285184,
+          17.0405
+        ]
+      },
+      "properties": {
+        "name": "Station-544 Police Station",
+        "display_name": "Station-544 Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "Station-544",
+        "district": "Kakinada",
+        "phone": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.261669,
+          17.044269
+        ]
+      },
+      "properties": {
+        "name": "Station-545 Police Station",
+        "display_name": "Station-545 Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "Station-545",
+        "district": "Kakinada",
+        "phone": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.247174,
+          17.119922
+        ]
+      },
+      "properties": {
+        "name": "Pithapuram Police Station",
+        "display_name": "Pithapuram Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "PITHAPURAM",
+        "district": "Kakinada",
+        "phone": "9490760765"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          82.315106,
+          17.090391
+        ]
+      },
+      "properties": {
+        "name": "U.Kothapalli Police Station",
+        "display_name": "U.Kothapalli Police Station",
+        "category": "police_station",
+        "data_status": "repo_dataset",
+        "code": "U.KOTHAPALLI",
+        "district": "Kakinada",
+        "phone": "9440900752"
+      }
+    }
+  ]
+}

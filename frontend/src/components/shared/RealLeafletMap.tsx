@@ -116,7 +116,9 @@ export default function RealLeafletMap({
   onOpenIncident,
   onInspectIn3D,
   isCommandCenter = false,
-  strictRealCoordinates = false,
+  // Default strict: never invent a position for an officer or incident
+  // without GPS. Demo/seed views must opt out explicitly.
+  strictRealCoordinates = true,
   showApDistrictGeoJson = false,
   defaultBasemap = 'osm',
   isExpandable = false,
@@ -750,7 +752,9 @@ export default function RealLeafletMap({
       });
     }
 
-    if (!strictRealCoordinates && currentOfficerLocation) {
+    // The device's own position is explicitly supplied, not invented,
+    // so it shows even in strict mode.
+    if (currentOfficerLocation) {
       const icon = L.divIcon({
         className: 'custom-div-icon',
         html: `
@@ -859,6 +863,14 @@ export default function RealLeafletMap({
     i => i.status !== 'Closed' && i.status !== 'Resolved' && i.locationLat != null && i.locationLng != null
   ).length;
   const totalActiveIncidents = incidents.filter(i => i.status !== 'Closed' && i.status !== 'Resolved').length;
+  // In strict mode these get no pin; surface the count so a missing
+  // marker reads as "no GPS", not "nothing there".
+  const unmappedCount = strictRealCoordinates
+    ? incidents.filter(i => i.locationLat == null || i.locationLng == null).length +
+      officers.filter(
+        o => !((o.location?.latitude != null && o.location?.longitude != null) || (o.lat != null && o.lng != null))
+      ).length
+    : 0;
 
   const wrapperClass = isExpanded
     ? 'fixed inset-4 z-[9999] bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col'
@@ -1122,6 +1134,14 @@ export default function RealLeafletMap({
       <div ref={mapContainerRef} className="flex-1 w-full h-full bg-slate-900/10 z-0" />
 
       <div className="absolute top-3 right-3 z-[500] flex flex-wrap items-center gap-1.5">
+        {unmappedCount > 0 && (
+          <div
+            className="px-2.5 py-1.5 bg-amber-50/95 border border-amber-300 text-amber-800 rounded-xl shadow-sm text-[10px] font-bold"
+            title="Officers/incidents without GPS coordinates are not pinned at an invented position"
+          >
+            {unmappedCount} unmapped (no GPS)
+          </div>
+        )}
         <div className="hidden sm:flex items-center gap-0.5 bg-white/95 backdrop-blur-md p-0.5 rounded-xl border border-slate-200 shadow-sm">
           {(Object.keys(BASEMAP_URLS) as BasemapKind[]).map(key => (
             <button
@@ -1169,7 +1189,7 @@ export default function RealLeafletMap({
           </button>
         )}
 
-        {currentOfficerLocation && !strictRealCoordinates && (
+        {currentOfficerLocation && (
           <button
             type="button"
             onClick={() => {

@@ -7,8 +7,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HERO 3D GIS - Aditya University & Kakinada Region</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2338bdf8'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>" />
-    <script type="module" crossorigin src="/gis-3d/assets/index-CCgkPbN5.js"></script>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2338bdf8'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>" />
+    <script type="module" crossorigin src="/gis-3d/assets/index-CWcvDbi1.js"></script>
     <link rel="stylesheet" crossorigin href="/gis-3d/assets/index-CgMZJIpy.css">
   </head>
   <body>
@@ -19,8 +19,8 @@
       <!-- TOP BAR -->
       <header id="top-bar">
         <div class="top-left">
-          <span class="brand-badge-ref">3D ULPIN</span>
-          <span class="brand-sub-ref">Vertical Property Mapper</span>
+          <span class="brand-badge-ref">HERO 3D</span>
+          <span class="brand-sub-ref">Emergency Operations</span>
         </div>
 
         <div class="top-center">
@@ -28,11 +28,6 @@
         </div>
 
         <div class="top-right">
-          <button class="top-nav-link" id="btn-stats-modal">Stats</button>
-          <div class="status-pill">
-            <span class="status-dot"></span>
-            <span>LIVE 3D GIS</span>
-          </div>
           <button class="top-btn" id="btn-fullscreen" title="Toggle Fullscreen">⛶ Fullscreen</button>
         </div>
       </header>
@@ -56,31 +51,11 @@
       <footer id="bottom-status-bar">
         <div class="status-left">
           <div class="status-entry">
-            <span class="entry-val highlight" id="bottom-building-badge">3,433 3D Buildings & Bhavans</span>
-          </div>
-          <div class="status-entry">
-            <span class="entry-label">CORRIDOR:</span>
-            <span class="entry-val">Surampalem · Samalkot · Kakinada</span>
-          </div>
-          <div class="status-entry">
-            <span class="entry-label">CRS:</span>
-            <span class="entry-val">EPSG:4326 · Z in m</span>
+            <span class="entry-val highlight" id="bottom-building-badge">Loading buildings…</span>
           </div>
         </div>
 
         <div class="status-right">
-          <div class="status-entry">
-            <span class="entry-label">LAT:</span>
-            <span class="entry-val" id="cursor-lat">17.08500° N</span>
-          </div>
-          <div class="status-entry">
-            <span class="entry-label">LON:</span>
-            <span class="entry-val" id="cursor-lon">82.06750° E</span>
-          </div>
-          <div class="status-entry">
-            <span class="entry-label">ALT:</span>
-            <span class="entry-val" id="camera-alt">850 m</span>
-          </div>
           <div class="status-entry">
             <span class="entry-label">DATA:</span>
             <span class="entry-val">OSM, Esri, SCR</span>
@@ -92,9 +67,9 @@
       <div id="loading-overlay">
         <div class="spinner"></div>
         <div class="loading-text" id="loading-text">Initializing 3D GIS Platform...</div>
-        <div class="loading-sub" id="loading-sub">Loading Aditya Bhavans, ADB Highway, Railways, Hospitals & Kakinada 3D Footprints...</div>
+        <div class="loading-sub" id="loading-sub">Loading buildings, roads and facilities…</div>
       </div>
     </div>
-
+
   </body>
 </html>

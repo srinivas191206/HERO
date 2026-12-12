@@ -144,9 +144,20 @@ export function tiltView(viewer, deltaPitch = -15) {
 }
 
 export function toggle2D3D(viewer, is2D) {
-  if (is2D) {
-    viewer.scene.morphTo2D(1.5);
-  } else {
-    viewer.scene.morphTo3D(1.5);
-  }
+  // Do NOT morphTo2D: Cesium morph resets to a whole-world map and loses
+  // the region. "2D view" here is a top-down camera over the same centre
+  // at the same height; "3D view" tilts back to an oblique angle.
+  const carto = viewer.camera.positionCartographic;
+  const lon = Cesium.Math.toDegrees(carto.longitude);
+  const lat = Cesium.Math.toDegrees(carto.latitude);
+  const height = Math.max(400, Math.min(carto.height || 5000, 400000));
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(lon, lat, height),
+    orientation: {
+      heading: 0,
+      pitch: Cesium.Math.toRadians(is2D ? -90 : -45),
+      roll: 0
+    },
+    duration: 1.0
+  });
 }

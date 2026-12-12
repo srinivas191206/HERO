@@ -19,7 +19,7 @@ export function initSearchPanel(containerEl, onSelect) {
       <input 
         type="text" 
         id="gis-search-input" 
-        placeholder="Search ULPIN, address or owner..." 
+        placeholder="Search campus, hospital or station..." 
         autocomplete="off"
         spellcheck="false"
       />

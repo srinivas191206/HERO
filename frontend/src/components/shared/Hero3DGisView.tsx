@@ -167,6 +167,15 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
     return () => window.removeEventListener('message', handleMessage);
   }, [onEntitySelectedFrom3D]);
 
+  // Handshake: ping the viewer until it answers READY, so a READY
+  // posted before this listener registered is not lost forever.
+  useEffect(() => {
+    if (isReady || loadError) return;
+    const ping = window.setInterval(() => postTo3DGis({ type: 'HERO_PING' }), 1000);
+    postTo3DGis({ type: 'HERO_PING' });
+    return () => window.clearInterval(ping);
+  }, [isReady, loadError, reloadNonce, postTo3DGis]);
+
   useEffect(() => {
     if (isReady || loadError) return;
     const timer = window.setTimeout(() => {
@@ -295,7 +304,7 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-[#0B193D] tracking-tight truncate">
-              Andhra Pradesh 3D GIS &amp; UL PIN Explorer
+              HERO 3D GIS
             </h2>
             <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
               {districtName ? (
@@ -309,11 +318,11 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
                       • Lat {resolvedLat.toFixed(4)}° N, Long {resolvedLng.toFixed(4)}° E
                     </span>
                   )}
-                  {effectiveTempDisplay && <span> • {effectiveTempDisplay}</span>}
+                  
                 </>
               ) : (
                 <span>
-                  All 28 Andhra Pradesh Districts • Statewide Terrain &amp; Vertical Property Engine
+                  All 28 Andhra Pradesh Districts
                 </span>
               )}
               {activeInspectionName && (
@@ -368,11 +377,7 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
                 return (
                   <option key={d.district} value={d.district}>
                     {d.district} ({d.code})
-                    {temp != null
-                      ? ` · ${temp}°C`
-                      : d.peakTmax != null
-                        ? ` · ${d.peakTmax}°C`
-                        : ''}
+                    
                   </option>
                 );
               })}
@@ -398,156 +403,13 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
         </div>
       </div>
 
-      {/* Horizontal Location Shortcut Chips Bar */}
-      <div
-        role="toolbar"
-        aria-label="3D GIS Location Shortcuts"
-        className="flex-shrink-0 bg-white border-b border-slate-200 px-4 sm:px-5 py-2.5 flex items-center gap-2 overflow-x-auto"
-      >
-        <button
-          type="button"
-          onClick={handleResetDistrictView}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wide whitespace-nowrap inline-flex items-center gap-1.5 flex-shrink-0 transition cursor-pointer border ${
-            activeShortcutId === 'root'
-              ? 'bg-[#0788C9] border-[#0788C9] text-white shadow-xs'
-              : 'bg-white border-slate-200 text-[#0B193D] hover:bg-[#F5F8FC]'
-          }`}
-        >
-          {districtName ? (
-            <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-          ) : (
-            <Globe2 className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-          <span>{districtName ? `${districtName} 3D GIS` : 'AP 28 Districts 3D GIS'}</span>
-        </button>
-
-        {/* When in State View, allow direct jump to Kakinada Corridor or provisioned district hubs */}
-        {mode === 'state' && !districtName && onDistrictSelectChange && (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedLabel(null);
-              setActiveShortcutId('root');
-              onDistrictSelectChange('Kakinada');
-            }}
-            className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5F8FC] border border-slate-200 text-xs font-semibold text-[#0B193D] whitespace-nowrap inline-flex items-center gap-1.5 flex-shrink-0 cursor-pointer transition"
-          >
-            <Building2 className="w-3.5 h-3.5 text-[#0788C9]" aria-hidden="true" />
-            <span>Kakinada 3D GIS</span>
-          </button>
-        )}
-
-        {mode === 'state' &&
-          !districtName &&
-          districts.map(dist => (
-            <button
-              key={dist.id}
-              type="button"
-              onClick={() => {
-                const matched = matchApDistrict(dist.name) || matchApDistrict(dist.code);
-                if (onDistrictSelectChange && matched) {
-                  setSelectedLabel(null);
-                  setActiveShortcutId('root');
-                  onDistrictSelectChange(matched.district);
-                } else {
-                  handleFlyToTarget({
-                    id: dist.id,
-                    name: dist.name,
-                    lat: dist.centerLat,
-                    lng: dist.centerLng,
-                    kind: 'station',
-                    levels: 4,
-                    districtName: matched?.district || dist.name
-                  });
-                }
-              }}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5F8FC] border border-slate-200 text-xs font-semibold text-[#0B193D] whitespace-nowrap inline-flex items-center gap-1.5 flex-shrink-0 cursor-pointer transition"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#D99A28]" aria-hidden="true" />
-              <span>{dist.name}</span>
-            </button>
-          ))}
-
-        {/* Tactical / Landmark Facilities for Active District (e.g. Kakinada Collectorate, T-Hub, Cotton Bhavan, JNTUK Shelter) */}
-        {facilities.map(fac => {
-          const isActive = activeShortcutId === fac.id;
-          return (
-            <button
-              key={fac.id}
-              type="button"
-              onClick={() =>
-                handleFlyToTarget({
-                  id: fac.id,
-                  name: fac.name,
-                  query: fac.query,
-                  lat: fac.lat,
-                  lng: fac.lng,
-                  kind: fac.kind,
-                  levels: fac.levels,
-                  description: fac.desc
-                })
-              }
-              title={`Fly 3D camera & inspect ${fac.name}`}
-              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 flex-shrink-0 transition cursor-pointer ${
-                isActive
-                  ? 'bg-[#EAF2FC] border-[#0788C9] text-[#0B193D] shadow-xs'
-                  : 'bg-white border-slate-200 text-[#0B193D] hover:bg-[#F5F8FC]'
-              }`}
-            >
-              {fac.kind === 'station' ? (
-                <Building2 className="w-3.5 h-3.5 text-[#0788C9]" aria-hidden="true" />
-              ) : fac.kind === 'shelter' ? (
-                <Warehouse className="w-3.5 h-3.5 text-[#16A477]" aria-hidden="true" />
-              ) : (
-                <MapPin className="w-3.5 h-3.5 text-[#D99A28]" aria-hidden="true" />
-              )}
-              <span>{fac.name}</span>
-            </button>
-          );
-        })}
-
-        {/* Active Geotagged Incidents in View */}
-        {activeIncidentsWithCoords.slice(0, 4).map(inc => {
-          const isActive = activeShortcutId === inc.id;
-          return (
-            <button
-              key={inc.id}
-              type="button"
-              onClick={() =>
-                handleFlyToTarget({
-                  id: inc.id,
-                  name: inc.title,
-                  lat: inc.locationLat as number,
-                  lng: inc.locationLng as number,
-                  kind: 'incident',
-                  levels: 4,
-                  description: inc.description
-                })
-              }
-              className={`px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 flex-shrink-0 transition cursor-pointer ${
-                isActive
-                  ? 'bg-red-100 border-[#D93636] text-[#D93636]'
-                  : 'bg-red-50/80 border-red-200 text-[#D93636] hover:bg-red-100'
-              }`}
-            >
-              {inc.priority === 'P1' ? (
-                <Siren className="w-3.5 h-3.5 animate-pulse" aria-hidden="true" />
-              ) : (
-                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span className="truncate max-w-[160px]">{inc.title}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Directly Integrated Existing Cesium 3D GIS Engine (100% Preserved) */}
+      {/* Cesium 3D viewer (single toolbar above; no shortcut chip bar) */}
       <div className="relative flex-1 w-full min-h-[540px] bg-slate-950 overflow-hidden">
         <iframe
           key={reloadNonce}
           ref={iframeRef}
           src={initialSrc}
-          title="HERO 3D GIS & ULPIN Vertical Property Explorer"
+          title="HERO 3D GIS"
           className="absolute inset-0 w-full h-full border-0 block bg-black"
           allow="fullscreen; geolocation"
           onLoad={() => {
