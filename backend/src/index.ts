@@ -77,10 +77,10 @@ export function createHeroApp() {
 
   app.use(express.json({ limit: '10mb' }));
 
-  // SEC-02: Global rate limiter — 300 requests per 15 minutes per IP (lenient for ops tools)
+  // SEC-02: Global rate limiter — 1000/15m in production, 5000/15m in dev (allows live portal polling)
   const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 300,
+    max: process.env.NODE_ENV === 'production' ? 1000 : 5000,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests. Please try again later.' }

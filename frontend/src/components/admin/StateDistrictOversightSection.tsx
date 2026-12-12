@@ -87,7 +87,37 @@ export function StateDistrictOversightSection({
         </div>
 
         <div className="divide-y divide-slate-100 max-h-[700px] overflow-y-auto">
-          {districtSummaries.map(d => {
+          {(districtSummaries.length > 0
+            ? districtSummaries
+            : districts.map(dist => ({
+                districtId: dist.id,
+                districtCode: dist.code,
+                districtName: dist.name,
+                status: dist.status,
+                cityCount: 0,
+                totalStations: 0,
+                mappedStations: 0,
+                unmappedStations: 0,
+                activeIncidents: dist.activeIncidents,
+                criticalIncidents: dist.p1Count,
+                awaitingVerification: 0,
+                awaitingResponse: 0,
+                resolvedOrClosed: 0,
+                mergedOut: 0,
+                activeStateEscalations: 0,
+                unacknowledgedStateEscalations: 0,
+                activeCityEscalations: 0,
+                officerCounts: {
+                  total: dist.totalOfficers,
+                  available: dist.onlineOfficers,
+                  busy: 0,
+                  unavailable: Math.max(0, dist.totalOfficers - dist.onlineOfficers),
+                  unknown: 0
+                },
+                pressureLevel: dist.p1Count > 0 ? ('high' as const) : dist.activeIncidents > 0 ? ('elevated' as const) : ('normal' as const),
+                _fromSupabaseFallback: true
+              }))
+          ).map(d => {
             const selected = d.districtId === effectiveDistrictId;
             return (
               <button
@@ -115,11 +145,21 @@ export function StateDistrictOversightSection({
                 <div className="mt-1 text-[11px] text-slate-600 flex flex-wrap gap-2">
                   <span className="font-mono">{d.districtCode}</span>
                   <span>• {d.activeIncidents} active</span>
-                  <span>• {d.activeStateEscalations} State Esc</span>
+                  {'_fromSupabaseFallback' in d ? (
+                    <span>• {d.officerCounts.available}/{d.officerCounts.total} officers online</span>
+                  ) : (
+                    <span>• {d.activeStateEscalations} State Esc</span>
+                  )}
                 </div>
-                <div className="mt-0.5 text-[10px] text-slate-500">
-                  {d.cityCount} jurisdictions • {d.mappedStations}/{d.totalStations} stations mapped
-                </div>
+                {'_fromSupabaseFallback' in d ? (
+                  <div className="mt-0.5 text-[10px] text-slate-500">
+                    Supabase state snapshot • {d.criticalIncidents} P1 critical
+                  </div>
+                ) : (
+                  <div className="mt-0.5 text-[10px] text-slate-500">
+                    {d.cityCount} jurisdictions • {d.mappedStations}/{d.totalStations} stations mapped
+                  </div>
+                )}
               </button>
             );
           })}

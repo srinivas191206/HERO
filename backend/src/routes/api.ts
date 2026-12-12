@@ -6062,8 +6062,8 @@ router.get('/state/users', authenticateJWT, requireRole('state_admin'), (req: Au
                u.last_heartbeat as lastHeartbeat
         FROM users u
         LEFT JOIN districts d ON u.district_id = d.id
-        LEFT JOIN cities c ON COALESCE(u.city_id, ps.city_id) = c.id
         LEFT JOIN police_stations ps ON u.police_station_id = ps.id
+        LEFT JOIN cities c ON COALESCE(u.city_id, ps.city_id) = c.id
         LEFT JOIN teams t ON u.team_id = t.id
         WHERE ${conds.join(' AND ')}
         ORDER BY CASE u.role
