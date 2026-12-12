@@ -14,16 +14,11 @@ import {
   initBuildingsLayer,
   createBuildingsLayer, 
   setBuildingsVisibility, 
-  toggleBuildingExtrusion, 
-  toggleBuildingOutlines, 
   clearBuildingSelection,
   selectBuilding,
   findOrCreateInspectableBuilding,
-  setBuildingStyle,
-  setBuildingTransparency,
   setFloorSlice
 } from './layers/buildingsLayer.js';
-import { createParcelsLayer, setParcelsVisibility } from './layers/parcelsLayer.js';
 import { createRoadsLayer, setRoadsVisibility } from './layers/roadsLayer.js';
 import { 
   createTransitLayers, 
@@ -31,7 +26,7 @@ import {
   setBusStandsVisibility, 
   setHospitalsVisibility 
 } from './layers/transitLayer.js';
-import { createWaterLayer, setWaterVisibility } from './layers/waterLayer.js';
+import { createWaterLayer } from './layers/waterLayer.js';
 import { switchImageryProvider, setImageryVisibility } from './layers/imageryLayer.js';
 import {
   renderAPDistrictsLayer,
@@ -42,7 +37,6 @@ import { syncHeroEntitiesLayer } from './layers/heroEntitiesLayer.js';
 
 import { initLayerPanel } from './components/layerPanel.js';
 import { initBuildingPanel, showSelectedBuilding, updateAOIStats } from './components/buildingPanel.js';
-import { initParcelContextPanel, updateParcelContext } from './components/parcelContextPanel.js';
 import { initLevelSelector } from './components/levelSelector.js';
 import { initSearchPanel } from './components/searchPanel.js';
 import { initMapControls } from './components/mapControls.js';
@@ -54,11 +48,8 @@ import {
   flyToGlobeView, 
   flyToAndhraPradesh,
   flyToTarget, 
-  toggleOrbit, 
   toggle2D3D, 
-  zoomIn, 
-  zoomOut 
-} from './utils/cameraUtils.js';
+  } from './utils/cameraUtils.js';
 import { formatCoordinate, formatAltitude } from './utils/geoUtils.js';
 
 let viewer = null;
@@ -94,6 +85,14 @@ async function startApplication() {
     }
   };
 
+  let viewerReady = false;
+  window.addEventListener('message', (event) => {
+    if (!event.origin || event.origin === 'null' || event.origin !== window.location.origin) return;
+    if (event.data?.type === 'HERO_PING' && viewerReady) {
+      notifyParent({ type: 'HERO_GIS_READY' });
+    }
+  });
+
   try {
     notifyParent({ type: 'HERO_GIS_BOOTING' });
     if (loadingText) loadingText.textContent = 'Initializing 3D Geospatial Engine...';
@@ -104,23 +103,16 @@ async function startApplication() {
 
     // 1. Initialize Cesium Globe
     viewer = await initCesiumViewer('cesium-container', updateCursorHUD);
+    viewerReady = true;
+    notifyParent({ type: 'HERO_GIS_READY' });
 
     // 2. Initialize Right HUD: Feature Inspector & 2D Parcel Context
     const rightPanelContainer = document.getElementById('right-panel-container');
-    const bottomRightContainer = document.getElementById('bottom-right-container');
 
-    initBuildingPanel(
-      rightPanelContainer, 
-      () => {
-        clearBuildingSelection();
-        updateParcelContext(null);
-      },
-      () => {
-        flyToKakinadaCity(viewer);
-      }
-    );
-
-    initParcelContextPanel(bottomRightContainer);
+    initBuildingPanel(rightPanelContainer, () => {
+      clearBuildingSelection();
+      flyToAdityaCampus(viewer);
+    });
 
     // Initialize Vertical LEVEL Selector (Floors / Slicing)
     const levelContainer = document.getElementById('level-selector-container');
@@ -131,7 +123,6 @@ async function startApplication() {
     // 3. Initialize interactive 3D buildings DataSource immediately (zero startup block)
     const onSelectBuilding = (selectedBuilding) => {
       showSelectedBuilding(selectedBuilding);
-      updateParcelContext(selectedBuilding);
     };
     await initBuildingsLayer(viewer, onSelectBuilding);
 
@@ -160,11 +151,6 @@ async function startApplication() {
         if (waterData && waterData.features && waterData.features.length > 0) {
           await createWaterLayer(viewer, waterData);
         }
-        // Defer surface parcels until after buildings & roads are live
-        setTimeout(() => {
-          createParcelsLayer(viewer, buildingsData).catch(e => console.warn('Parcels deferred:', e));
-        }, 300);
-
         const bCount = buildingsResult.count;
         const rCount = roadsData.features ? roadsData.features.length : 252;
         updateAOIStats(bCount, rCount);
@@ -180,17 +166,11 @@ async function startApplication() {
     // 9. Initialize Left Layer Management & Appearance Panel
     const leftPanelContainer = document.getElementById('left-panel-container');
     initLayerPanel(leftPanelContainer, {
-      onToggleParcels: (show) => setParcelsVisibility(show),
       onToggleBuildings: (show) => setBuildingsVisibility(show),
-      onToggleExtrusion: (extruded) => toggleBuildingExtrusion(extruded),
-      onToggleOutlines: (outlines) => toggleBuildingOutlines(outlines),
-      onSetBuildingStyle: (style) => setBuildingStyle(style),
-      onSetTransparency: (alpha) => setBuildingTransparency(alpha),
       onToggleRoads: (show) => setRoadsVisibility(show),
       onToggleRailways: (show) => setRailwaysVisibility(show),
       onToggleBusStands: (show) => setBusStandsVisibility(show),
       onToggleHospitals: (show) => setHospitalsVisibility(show),
-      onToggleWater: (show) => setWaterVisibility(show),
       onToggleImagery: (show) => setImageryVisibility(show),
       onSwitchImagery: (type) => switchImageryProvider(viewer, type)
     });
@@ -204,15 +184,9 @@ async function startApplication() {
     // 11. Initialize Bottom Floating Map Controls
     const controlsContainer = document.getElementById('floating-controls-container');
     initMapControls(controlsContainer, {
-      onToggleOrbit: (active, cb) => toggleOrbit(viewer, cb),
       onCampusView: () => flyToAdityaCampus(viewer),
-      onCorridorView: () => flyToRegionalCorridor(viewer),
       onKakinadaView: () => flyToKakinadaCity(viewer),
-      onGlobeView: () => flyToGlobeView(viewer),
-      onResetView: () => flyToAdityaCampus(viewer),
-      onToggle2D: (is2D) => toggle2D3D(viewer, is2D),
-      onZoomIn: () => zoomIn(viewer),
-      onZoomOut: () => zoomOut(viewer)
+      onToggle2D: (is2D) => toggle2D3D(viewer, is2D)
     });
 
     // 12. Fullscreen toggle button
@@ -224,25 +198,8 @@ async function startApplication() {
       }
     });
 
-    // Helper: validate postMessage same-origin using Origin API with URL fallback
-    const isTrustedParentEvent = (event) => {
-      try {
-        if ('Origin' in globalThis) {
-          let senderOrigin;
-          try {
-            senderOrigin = Origin.from(event);
-          } catch {
-            senderOrigin = Origin.from(event.origin);
-          }
-          return senderOrigin.isSameOrigin(Origin.from(self));
-        }
-        const candidateUrl = new URL(event.origin);
-        const selfUrl = new URL(window.location.href);
-        return candidateUrl.origin !== 'null' && candidateUrl.origin === selfUrl.origin;
-      } catch {
-        return false;
-      }
-    };
+    const isTrustedParentEvent = (event) =>
+      Boolean(event.origin) && event.origin !== 'null' && event.origin === window.location.origin;
 
     const postToParent = (message) => {
       if (window.parent && window.parent !== window && window.location.origin !== 'null') {
@@ -319,10 +276,7 @@ async function startApplication() {
           typeof payload?.lat === 'number' && typeof payload?.lng === 'number'
             ? { lat: payload.lat, lng: payload.lng, altitude: payload.altitude ?? 28000 }
             : null;
-        await focusAPDistrict(viewer, distQuery, coords, latestHeroDistricts);
-        const badgeEl = document.querySelector('#bottom-status-bar .status-left .status-entry:nth-child(2) .entry-val');
-        if (badgeEl && distQuery) badgeEl.textContent = `${distQuery} · Andhra Pradesh`;
-      } else if (type === 'HERO_SYNC_ENTITIES') {
+        await focusAPDistrict(viewer, distQuery, coords, latestHeroDistricts);      } else if (type === 'HERO_SYNC_ENTITIES') {
         if (payload?.districts) {
           latestHeroDistricts = payload.districts;
           await renderAPDistrictsLayer(viewer, {

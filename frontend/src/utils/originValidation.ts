@@ -1,25 +1,11 @@
 /**
- * Validates cross-window MessageEvent origins using the Baseline/modern Origin API
- * with a safe URL-parser fallback that rejects opaque "null" origins.
+ * Same-origin check for iframe postMessage events.
+ * Deliberately plain string equality: the experimental Origin API
+ * (Origin.from(event/window)) is not reliable across browsers and
+ * silently rejected every viewer message, leaving the embedded 3D
+ * view stuck on "Initializing..." while standalone worked.
  */
 export function isTrustedSameOriginEvent(event: MessageEvent): boolean {
   if (typeof window === 'undefined') return false;
-  try {
-    const OriginCtor = (globalThis as unknown as { Origin?: { from: (input: unknown) => { isSameOrigin: (other: unknown) => boolean } } }).Origin;
-    if (OriginCtor && typeof OriginCtor.from === 'function') {
-      let candidateOrigin: { isSameOrigin: (other: unknown) => boolean };
-      try {
-        candidateOrigin = OriginCtor.from(event);
-      } catch {
-        candidateOrigin = OriginCtor.from(event.origin);
-      }
-      return candidateOrigin.isSameOrigin(OriginCtor.from(window));
-    }
-
-    const candidateUrl = new URL(event.origin);
-    const selfUrl = new URL(window.location.href);
-    return candidateUrl.origin !== 'null' && candidateUrl.origin === selfUrl.origin;
-  } catch {
-    return false;
-  }
+  return Boolean(event.origin) && event.origin !== 'null' && event.origin === window.location.origin;
 }

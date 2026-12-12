@@ -198,7 +198,9 @@ function setupBuildingPicker(viewer) {
         const targetId = entity.id.replace('label-', '');
         entity = buildingEntitiesMap.get(targetId) || entity;
       }
-      if (entity && entity.polygon) {
+      // Only entities from the buildings data source are selectable;
+      // parcels/districts/water polygons must not open the inspector.
+      if (entity && entity.polygon && buildingEntitiesMap.has(entity.id)) {
         selectBuilding(entity, true);
         return;
       }
@@ -717,6 +719,7 @@ export function renderBuildingFloors(entity, activeLevel = 'all') {
 
 export function clearBuildingSelection() {
   if (selectedEntity && selectedEntity.polygon) {
+    selectedEntity.polygon.show = true;
     selectedEntity.polygon.material = originalMaterial;
     selectedEntity.polygon.outlineColor = originalOutlineColor;
     const prevLabel = labelsDataSource?.entities.getById(`label-${selectedEntity.id}`);
@@ -727,6 +730,7 @@ export function clearBuildingSelection() {
     detailDataSource.entities.removeAll();
   }
   highlightParcel(null);
+  updateLevelSelector(null);
   if (onBuildingSelectedCallback) {
     onBuildingSelectedCallback(null);
   }
