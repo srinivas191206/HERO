@@ -151,6 +151,7 @@ export default function ReceiverConsolePage() {
       const checkedAt = Date.now();
       try {
         const res = await fetch(`${baseUrl}/api/receiver/health`, {
+          signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(1500) : undefined,
           headers: {
             'x-hero-gateway-key': gwKey,
             'x-hero-device-id': devId

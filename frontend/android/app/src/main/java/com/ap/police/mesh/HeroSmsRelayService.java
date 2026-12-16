@@ -261,27 +261,23 @@ public class HeroSmsRelayService extends Service {
                     String ackIncidentId = item.alertId;
                     String lastErr = "";
 
-                    // 1. Primary HERO Backend API (/api/incidents/sos-ping — supports LAN IP or USB adb reverse localhost:5001)
+                    // 1 & 2/3. Fire LAN :5001 (fast 1.5s connect timeout) and State Cloud in parallel
+                    // so a missing/offline LAN node never delays State Cloud SOS delivery.
                     String deviceId = getOrCreateDeviceId(prefs);
                     boolean conflictRejected = false;
+                    java.util.concurrent.FutureTask<HttpAckResult> lanFuture = null;
                     if (!backendUrl.isEmpty()) {
-                        HttpAckResult lanAck = postJsonForAck(endpoint, payloadJson.toString(), "x-hero-gateway-key", gatewayKey, deviceId);
-                        if (lanAck.acknowledged) {
-                            acknowledged = true;
-                            if (lanAck.incidentId != null && !lanAck.incidentId.isEmpty()) {
-                                ackIncidentId = lanAck.incidentId;
-                            }
-                        } else if (lanAck.httpCode == 409) {
-                            conflictRejected = true;
-                            lastErr = "HTTP 409 Conflict (original incident preserved)";
-                        } else if (!backendUrl.contains("localhost") && !backendUrl.contains("127.0.0.1")) {
-                            lastErr = lanAck.httpCode > 0 ? "Backend HTTP " + lanAck.httpCode : "Backend unreachable";
-                        }
+                        final String reqBody = payloadJson.toString();
+                        lanFuture = new java.util.concurrent.FutureTask<>(() ->
+                                postJsonForAck(endpoint, reqBody, "x-hero-gateway-key", gatewayKey, deviceId));
+                        Thread lanThread = new Thread(lanFuture, "hero-lan-relay");
+                        lanThread.setDaemon(true);
+                        lanThread.start();
                     }
 
                     // 2. State Cloud authenticated REST upsert (works over 4G/5G whenever admin session token is active)
                     boolean cloudPushed = false;
-                    if (!conflictRejected && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
+                    if (!cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
                         HttpAckResult restAck = pushToSupabaseAuthenticatedRest(cloudUrl, cloudAnonKey, cloudToken, payloadJson);
                         if (restAck.acknowledged) {
                             acknowledged = true;
@@ -294,9 +290,8 @@ public class HeroSmsRelayService extends Service {
                         }
                     }
 
-                    // 3. State Cloud public RPC (ingest_safewalk_sos) — always mirror to State Cloud when internet is available
-                    // even if local LAN :5001 already acked, so Vercel /admin receives it immediately.
-                    if (!conflictRejected && !cloudPushed && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
+                    // 3. State Cloud public RPC (ingest_safewalk_sos)
+                    if (!cloudPushed && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
                         HttpAckResult cloudAck = pushToSupabaseRpc(cloudUrl, cloudAnonKey, gatewayKey, payloadJson);
                         if (cloudAck.acknowledged) {
                             acknowledged = true;
@@ -305,6 +300,25 @@ public class HeroSmsRelayService extends Service {
                             }
                         } else if (lastErr.isEmpty()) {
                             lastErr = cloudAck.httpCode > 0 ? "State Cloud HTTP " + cloudAck.httpCode : "Cloud relay unreachable";
+                        }
+                    }
+
+                    if (lanFuture != null) {
+                        try {
+                            HttpAckResult lanAck = lanFuture.get(1800, java.util.concurrent.TimeUnit.MILLISECONDS);
+                            if (lanAck.acknowledged) {
+                                acknowledged = true;
+                                if (lanAck.incidentId != null && !lanAck.incidentId.isEmpty()) {
+                                    ackIncidentId = lanAck.incidentId;
+                                }
+                            } else if (lanAck.httpCode == 409) {
+                                conflictRejected = true;
+                                lastErr = "HTTP 409 Conflict (original incident preserved)";
+                            } else if (!acknowledged && !backendUrl.contains("localhost") && !backendUrl.contains("127.0.0.1")) {
+                                lastErr = lanAck.httpCode > 0 ? "Backend HTTP " + lanAck.httpCode : "Backend unreachable";
+                            }
+                        } catch (Exception ignored) {
+                            // LAN timed out; State Cloud result stands
                         }
                     }
 
@@ -503,8 +517,8 @@ public class HeroSmsRelayService extends Service {
             URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(7000);
-            conn.setReadTimeout(7000);
+            conn.setConnectTimeout(1500);
+            conn.setReadTimeout(4000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             if (hdrName != null && hdrVal != null) conn.setRequestProperty(hdrName, hdrVal);
@@ -533,8 +547,8 @@ public class HeroSmsRelayService extends Service {
             URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(7000);
-            conn.setReadTimeout(7000);
+            conn.setConnectTimeout(1500);
+            conn.setReadTimeout(4000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("apikey", apiKey);

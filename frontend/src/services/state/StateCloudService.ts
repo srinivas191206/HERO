@@ -211,7 +211,7 @@ export class StateCloudService {
         sbGet('districts?select=*&order=created_at.asc', accessToken),
         sbGet('cities?select=*&order=name.asc', accessToken),
         sbGet('police_stations?select=id,district_id,city_id,name,code,status,source,lat,lng', accessToken),
-        sbGet('incidents?select=*&order=timestamp.desc&limit=400', accessToken),
+        sbGet('incidents?select=id,reference_number,title,description,category,priority,status,lifecycle_state,urgency,confidence,location_lat,location_lng,district_id,city_id,police_station_id,assignee_id,reporter_id,verification_status,operator_acknowledged_at,escalated_at,merged_into_incident_id,timestamp,updated_at&order=timestamp.desc&limit=400', accessToken),
         sbGet('users?select=id,district_id,city_id,police_station_id,role,status', accessToken),
         sbGet('dispatch_assignments?select=id,incident_id,district_id,status', accessToken),
         sbGet('audit_logs?select=*&order=timestamp.desc&limit=40', accessToken)
@@ -322,7 +322,32 @@ export class StateCloudService {
         };
       });
 
-    const recentEscalations = (await this.fetchStateEscalations(accessToken)).items.slice(0, 20);
+    const recentEscalations = incidentsRaw
+      .filter(i => i.verification_status === 'escalated_state' || i.escalated_at != null)
+      .slice(0, 20)
+      .map(i => {
+        const d = districtById.get(i.district_id);
+        const resolved = isIncidentResolved(i);
+        return {
+          id: `esc_${i.id}`,
+          incidentId: i.id,
+          districtId: i.district_id,
+          cityId: i.city_id ?? null,
+          policeStationId: i.police_station_id ?? null,
+          authorityLevel: 'state',
+          sourceLevel: 'city',
+          targetLevel: 'state',
+          category: i.category || 'sos_escalation',
+          reason: i.title || 'State-level SOS escalation',
+          status: (resolved ? 'resolved' : 'submitted') as IncidentEscalationRecord['status'],
+          requestedBy: i.reporter_id || 'SafeWalk / Receiver',
+          requestedAt: Number(i.escalated_at || i.timestamp || Date.now()),
+          createdAt: Number(i.escalated_at || i.timestamp || Date.now()),
+          updatedAt: Number(i.updated_at || i.timestamp || Date.now()),
+          districtName: d?.name ?? i.district_id,
+          districtCode: d?.code ?? null
+        } as unknown as IncidentEscalationRecord & { districtName?: string | null; districtCode?: string | null };
+      });
     const mappedStationsTotal = stationsRaw.filter(s => Boolean(s.city_id)).length;
 
     return {
