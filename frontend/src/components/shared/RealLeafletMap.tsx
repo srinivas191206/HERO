@@ -12,7 +12,7 @@ import {
   getOfflineCachedTileCount,
   precacheDistrictAreaTiles
 } from '../../utils/offlineMapUtils';
-import { Download, MapPin, Maximize2, Minimize2, Navigation, PhoneCall, RadioTower } from 'lucide-react';
+import { Download, MapPin, Maximize2, Minimize2, Navigation, PhoneCall, RadioTower, X } from 'lucide-react';
 
 type BasemapKind = 'osm' | 'street' | 'satellite' | 'topo';
 type OfficerWithCoords = User & { lat?: number; lng?: number };
@@ -142,6 +142,7 @@ export default function RealLeafletMap({
   const [cachedTileCount, setCachedTileCount] = useState<number>(0);
   const [downloadProgress, setDownloadProgress] = useState<string | null>(null);
   const [activeRoute, setActiveRoute] = useState<ComputedRouteResult | null>(null);
+  const [dismissedRouteKey, setDismissedRouteKey] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [selectedEntity, setSelectedEntity] = useState<SelectedEntityState | null>(null);
 
@@ -1257,16 +1258,31 @@ export default function RealLeafletMap({
         )}
       </div>
 
-      {navigationTarget && activeRoute && (
+      {navigationTarget &&
+        activeRoute &&
+        dismissedRouteKey !== `${navigationTarget.lat},${navigationTarget.lng},${navigationTarget.label}` && (
         <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-sm z-[500] bg-slate-950/92 backdrop-blur-md border border-sky-500/40 text-white rounded-2xl p-3 shadow-xl space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-black uppercase text-sky-400">
               <Navigation className="w-3.5 h-3.5" />
               <span>Rescue Directions ({activeRoute.source === 'offline-vector' ? 'Offline GPS' : activeRoute.source === 'osrm-cached' ? 'Cached Route' : 'Live Road'})</span>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-red-600 text-[10px] font-black">
-              {activeRoute.vector.distanceLabel} • {activeRoute.vector.etaMinutes}m
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-red-600 text-[10px] font-black">
+                {activeRoute.vector.distanceLabel} • {activeRoute.vector.etaMinutes}m
+              </span>
+              <button
+                type="button"
+                aria-label="Close rescue directions"
+                title="Close"
+                onClick={() =>
+                  setDismissedRouteKey(`${navigationTarget.lat},${navigationTarget.lng},${navigationTarget.label}`)
+                }
+                className="p-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           {navigationTarget.originLabel && (
             <div className="text-[10px] font-bold text-sky-300 truncate">

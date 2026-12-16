@@ -388,10 +388,9 @@ export function StateDashboardSection({
               officers={officers}
               selectedIncidentId={selectedIncidentId}
               navigationTarget={(() => {
-                const targetInc =
-                  incidents.find(i => i.id === selectedIncidentId) ||
-                  incidents.find(i => i.status !== 'Closed' && i.status !== 'Resolved' && i.assigneeId) ||
-                  null;
+                const targetInc = selectedIncidentId
+                  ? incidents.find(i => i.id === selectedIncidentId) || null
+                  : null;
                 const distObj = targetInc ? districts.find(d => d.id === targetInc.districtId) : null;
                 return buildIncidentNavigationTarget(
                   targetInc,
