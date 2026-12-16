@@ -147,11 +147,19 @@ export class SupabaseStateClient {
       throw new Error('Supabase URL / Anon key not configured.');
     }
 
-    const authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-      method: 'POST',
-      headers: this.headers(),
-      body: JSON.stringify({ email: email.trim(), password })
-    });
+    let authRes: Response;
+    try {
+      authRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({ email: email.trim(), password })
+      });
+    } catch (netErr) {
+      const msg = netErr instanceof Error ? netErr.message : String(netErr);
+      throw new Error(
+        `Unable to reach State Cloud (${SUPABASE_URL}): ${msg}. If deployed on Vercel, update NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY to your active Supabase project and redeploy.`
+      );
+    }
 
     const authData = await authRes.json();
     if (!authRes.ok) {

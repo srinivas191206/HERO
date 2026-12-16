@@ -62,22 +62,22 @@ export const ReceiverCaptureSection: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white shadow-xs p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
             <input
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search local ID or capture source…"
-              className="pl-8 pr-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500"
+              className="pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900 placeholder:text-slate-500"
             />
           </div>
           <select
             value={sourceFilter}
             onChange={e => setSourceFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"
           >
             <option value="all">All Sources</option>
             <option value="SMS">SMS Capture</option>
@@ -90,7 +90,7 @@ export const ReceiverCaptureSection: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setRevealMaskedSender(v => !v)}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 flex items-center gap-1.5 border border-slate-700"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-800 flex items-center gap-1.5 border border-slate-300"
           >
             {revealMaskedSender ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             {revealMaskedSender ? 'Mask Senders' : 'Reveal Masked Sender'}
@@ -100,7 +100,7 @@ export const ReceiverCaptureSection: React.FC<Props> = ({
               type="button"
               onClick={onScanDeviceSms}
               disabled={isScanningInbox}
-              className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs text-white flex items-center gap-1.5 disabled:opacity-50"
+              className="px-2.5 py-1.5 rounded-lg bg-[#0E5AD6] hover:bg-[#0B49B0] text-xs text-white flex items-center gap-1.5 disabled:opacity-50"
             >
               <Inbox className="w-3.5 h-3.5" />
               {isScanningInbox ? 'Scanning SMS…' : 'Scan Device SMS'}
@@ -131,21 +131,21 @@ export const ReceiverCaptureSection: React.FC<Props> = ({
               value={simSender}
               onChange={e => setSimSender(e.target.value)}
               placeholder="Sender phone"
-              className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-100"
+              className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-900"
             />
             <input
               type="text"
               value={simBody}
               onChange={e => setSimBody(e.target.value)}
               placeholder="HERO-SOS|id|lat|lng|ts|trigger"
-              className="md:col-span-2 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-100"
+              className="md:col-span-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono text-slate-900"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowSimPanel(false)}
-              className="px-3 py-1 rounded text-xs text-slate-300 bg-slate-800"
+              className="px-3 py-1 rounded text-xs text-slate-700 bg-slate-100"
             >
               Close
             </button>
@@ -161,7 +161,7 @@ export const ReceiverCaptureSection: React.FC<Props> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-8 text-center text-xs text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-8 text-center text-xs text-slate-500">
           No captured emergency messages recorded on this Receiver yet.
         </div>
       ) : (
@@ -176,25 +176,25 @@ export const ReceiverCaptureSection: React.FC<Props> = ({
             return (
               <div
                 key={item.alertId}
-                className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 space-y-2"
+                className="rounded-xl border border-slate-200 bg-white shadow-xs p-3.5 space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <MessageSquareText className="w-4 h-4 text-sky-400" />
-                    <span className="font-mono text-xs font-semibold text-slate-100">{item.alertId}</span>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                    <MessageSquareText className="w-4 h-4 text-[#0E5AD6]" />
+                    <span className="font-mono text-xs font-semibold text-slate-900">{item.alertId}</span>
+                    <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300">
                       {source}
                     </span>
                     <span className={`text-[11px] px-2 py-0.5 rounded border ${stageBadgeStyle(stage)}`}>
                       {stage}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400">
+                  <div className="text-[11px] text-slate-500">
                     Captured: {formatTimestamp(item.firstSeenAt)}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-300">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-700">
                   <div>
                     <span className="text-slate-500 block">Sender (Redacted)</span>
                     <span className="font-mono">{senderDisplay}</span>

@@ -32,9 +32,9 @@ export const StationHistorySection: React.FC<HistoryProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-slate-300 flex items-center gap-2">
-          <Archive className="w-4 h-4 text-sky-400" />
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs text-slate-700 flex items-center gap-2">
+          <Archive className="w-4 h-4 text-[#0E5AD6]" />
           <span>Historical Station Incidents &amp; Completed Assignments (Strictly Station-Scoped)</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -52,8 +52,8 @@ export const StationHistorySection: React.FC<HistoryProps> = ({
               onClick={() => onChangeHistoryView(id)}
               className={`px-2.5 py-1 rounded-lg text-xs border ${
                 historyView === id
-                  ? 'bg-sky-600 text-white border-sky-500'
-                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                  ? 'bg-[#0E5AD6] text-white border-sky-500'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
               {label}
@@ -63,23 +63,23 @@ export const StationHistorySection: React.FC<HistoryProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-slate-100">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900">
             Historical Incidents ({incidents.length})
           </h3>
           {incidents.length === 0 ? (
-            <div className="text-xs text-slate-400 py-4">No historical incidents under this filter.</div>
+            <div className="text-xs text-slate-500 py-4">No historical incidents under this filter.</div>
           ) : (
             <div className="space-y-2 max-h-[420px] overflow-y-auto">
               {incidents.map(inc => (
                 <div
                   key={inc.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between gap-2 text-xs"
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-sky-300">{inc.referenceNumber || inc.id}</span>
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">
+                      <span className="font-mono text-[#0E5AD6]">{inc.referenceNumber || inc.id}</span>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
                         {inc.lifecycleState || inc.status}
                       </span>
                       {inc.mergedIntoIncidentId && (
@@ -88,13 +88,13 @@ export const StationHistorySection: React.FC<HistoryProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="font-semibold text-slate-100 truncate">{inc.title}</div>
+                    <div className="font-semibold text-slate-900 truncate">{inc.title}</div>
                     <div className="text-[11px] text-slate-500">{formatTimeAgo(inc.updatedAt || inc.timestamp)}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onOpenDossier(inc.id)}
-                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0"
+                    className="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 shrink-0"
                   >
                     Dossier
                   </button>
@@ -104,26 +104,26 @@ export const StationHistorySection: React.FC<HistoryProps> = ({
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-slate-100">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900">
             Completed / Cancelled Station Assignments ({closedAssignments.length})
           </h3>
           {closedAssignments.length === 0 ? (
-            <div className="text-xs text-slate-400 py-4">No completed or cancelled assignments yet.</div>
+            <div className="text-xs text-slate-500 py-4">No completed or cancelled assignments yet.</div>
           ) : (
             <div className="space-y-2 max-h-[420px] overflow-y-auto">
               {closedAssignments.map(a => (
                 <div
                   key={a.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs space-y-1"
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-sky-300">{a.incidentReferenceNumber || a.incidentId}</span>
+                    <span className="font-mono text-[#0E5AD6]">{a.incidentReferenceNumber || a.incidentId}</span>
                     <span className={`text-[10px] px-2 py-0.5 rounded border ${assignmentBadgeClass(a.status)}`}>
                       Assignment: {a.status}
                     </span>
                   </div>
-                  <div className="text-slate-200">
+                  <div className="text-slate-800">
                     {a.assigneeName || a.assigneeId} · Incident state: <strong>{a.incidentLifecycleState || 'open'}</strong>
                   </div>
                   <div className="text-[11px] text-slate-500">Closed {formatTimeAgo(a.completedAt || a.updatedAt)}</div>
@@ -181,32 +181,32 @@ export const StationAdminSection: React.FC<AdminProps> = ({
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Read-only Station Profile */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-sky-400" />
+            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-[#0E5AD6]" />
               Station Identity &amp; Hierarchy (Read-Only)
             </h3>
-            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 flex items-center gap-1">
+            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 flex items-center gap-1">
               <Lock className="w-3 h-3" /> Boundary Locked
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="rounded bg-slate-950/60 border border-slate-800 p-2.5">
+            <div className="rounded bg-slate-50 border border-slate-200 p-2.5">
               <span className="text-slate-500 block">Station ID</span>
-              <span className="font-mono text-slate-100">{station.id}</span>
+              <span className="font-mono text-slate-900">{station.id}</span>
             </div>
-            <div className="rounded bg-slate-950/60 border border-slate-800 p-2.5">
+            <div className="rounded bg-slate-50 border border-slate-200 p-2.5">
               <span className="text-slate-500 block">District</span>
-              <span className="text-slate-100">{station.districtName || station.districtId}</span>
+              <span className="text-slate-900">{station.districtName || station.districtId}</span>
             </div>
-            <div className="rounded bg-slate-950/60 border border-slate-800 p-2.5">
+            <div className="rounded bg-slate-50 border border-slate-200 p-2.5">
               <span className="text-slate-500 block">City / Jurisdiction</span>
-              <span className="text-slate-100">{station.cityName || 'Direct District'}</span>
+              <span className="text-slate-900">{station.cityName || 'Direct District'}</span>
             </div>
-            <div className="rounded bg-slate-950/60 border border-slate-800 p-2.5">
+            <div className="rounded bg-slate-50 border border-slate-200 p-2.5">
               <span className="text-slate-500 block">Circle / Coordinates</span>
-              <span className="text-slate-100">
+              <span className="text-slate-900">
                 {station.circleName || 'N/A'} ({station.lat?.toFixed(3)}, {station.lng?.toFixed(3)})
               </span>
             </div>
@@ -214,9 +214,9 @@ export const StationAdminSection: React.FC<AdminProps> = ({
         </div>
 
         {/* Station Operational Settings */}
-        <form onSubmit={handleSave} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-            <Settings className="w-4 h-4 text-sky-400" />
+        <form onSubmit={handleSave} className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Settings className="w-4 h-4 text-[#0E5AD6]" />
             Station Operational Settings
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -225,21 +225,21 @@ export const StationAdminSection: React.FC<AdminProps> = ({
               value={label}
               onChange={e => setLabel(e.target.value)}
               placeholder="Duty Desk Label"
-              className="px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-slate-900"
             />
             <input
               type="text"
               value={phone}
               onChange={e => setPhone(e.target.value)}
               placeholder="Duty Desk Phone"
-              className="px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-slate-900"
             />
             <input
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder="Station Desk Email"
-              className="px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-slate-900"
             />
             <input
               type="number"
@@ -248,21 +248,21 @@ export const StationAdminSection: React.FC<AdminProps> = ({
               value={ackMin}
               onChange={e => setAckMin(e.target.value)}
               placeholder="Assignment Ack SLA (min)"
-              className="px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-slate-900"
             />
             <input
               type="text"
               value={guidance}
               onChange={e => setGuidance(e.target.value)}
               placeholder="Shift Briefing / Operational Guidance"
-              className="sm:col-span-2 px-2.5 py-1.5 rounded bg-slate-950 border border-slate-800 text-slate-100"
+              className="sm:col-span-2 px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-slate-900"
             />
           </div>
           <div className="flex justify-end">
             <button
               type="submit"
               disabled={saving}
-              className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium flex items-center gap-1.5 disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg bg-[#0E5AD6] hover:bg-[#0B49B0] text-white text-xs font-medium flex items-center gap-1.5 disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               {saving ? 'Saving…' : 'Save Station Settings'}
@@ -272,14 +272,14 @@ export const StationAdminSection: React.FC<AdminProps> = ({
       </div>
 
       {/* Station Personnel Account Governance */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-          <Shield className="w-4 h-4 text-emerald-400" />
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+          <Shield className="w-4 h-4 text-emerald-600" />
           Station Accounts ({users.length} — strictly inside this station)
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="text-[11px] uppercase text-slate-400 border-b border-slate-800">
+            <thead className="text-[11px] uppercase text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="py-2 pr-3">Badge</th>
                 <th className="py-2 pr-3">Name</th>
@@ -292,12 +292,12 @@ export const StationAdminSection: React.FC<AdminProps> = ({
             <tbody className="divide-y divide-slate-800/70">
               {users.map(u => (
                 <tr key={u.id}>
-                  <td className="py-2 pr-3 font-mono text-slate-200">{u.badgeNumber}</td>
-                  <td className="py-2 pr-3 text-slate-100">{u.name}</td>
-                  <td className="py-2 pr-3 text-slate-300">{u.role}</td>
-                  <td className="py-2 pr-3 text-slate-400">{u.teamName || '—'}</td>
+                  <td className="py-2 pr-3 font-mono text-slate-800">{u.badgeNumber}</td>
+                  <td className="py-2 pr-3 text-slate-900">{u.name}</td>
+                  <td className="py-2 pr-3 text-slate-700">{u.role}</td>
+                  <td className="py-2 pr-3 text-slate-500">{u.teamName || '—'}</td>
                   <td className="py-2 pr-3">
-                    <span className={u.accountActive ? 'text-emerald-300' : 'text-rose-300'}>
+                    <span className={u.accountActive ? 'text-emerald-700' : 'text-red-700'}>
                       {u.accountActive ? 'Active' : 'Deactivated'}
                     </span>
                   </td>
@@ -306,7 +306,7 @@ export const StationAdminSection: React.FC<AdminProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleUserActive(u.id, !u.accountActive)}
-                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                        className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300"
                       >
                         {u.accountActive ? 'Deactivate' : 'Activate'}
                       </button>
@@ -322,19 +322,19 @@ export const StationAdminSection: React.FC<AdminProps> = ({
       </div>
 
       {/* Station Immutable Audit Logs */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-          <ScrollText className="w-4 h-4 text-sky-400" />
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+          <ScrollText className="w-4 h-4 text-[#0E5AD6]" />
           Station Immutable Audit Trail ({auditLogs.length})
         </h3>
         {auditLogs.length === 0 ? (
-          <div className="text-xs text-slate-400">No station audit entries recorded yet.</div>
+          <div className="text-xs text-slate-500">No station audit entries recorded yet.</div>
         ) : (
           <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/70 text-xs">
             {auditLogs.map(log => (
               <div key={String(log.id)} className="py-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-slate-200">
-                  <span className="font-mono text-sky-300 mr-2">{log.actorBadge || log.actorName || 'system'}</span>
+                <div className="text-slate-800">
+                  <span className="font-mono text-[#0E5AD6] mr-2">{log.actorBadge || log.actorName || 'system'}</span>
                   {log.action}
                 </div>
                 <div className="text-[11px] text-slate-500">{formatTimeAgo(log.timestamp)}</div>

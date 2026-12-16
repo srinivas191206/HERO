@@ -82,10 +82,10 @@ create table if not exists public.police_stations (
   phone_no text,
   lat double precision not null,
   lng double precision not null,
-  xmin double precision,
-  ymin double precision,
-  xmax double precision,
-  ymax double precision,
+  bbox_xmin double precision,
+  bbox_ymin double precision,
+  bbox_xmax double precision,
+  bbox_ymax double precision,
   source text not null default 'apsac',
   status text not null default 'active' check (status in ('active', 'offline', 'standby')),
   created_by text,
@@ -123,6 +123,8 @@ create table if not exists public.incidents (
   district_id text not null references public.districts(id) on delete cascade,
   city_id text references public.cities(id) on delete set null,
   city_name text,
+  police_station_id text,
+  police_station_name text,
   title text not null,
   description text,
   priority text not null check (priority in ('P1', 'P2', 'P3', 'P4')),
@@ -145,6 +147,7 @@ create table if not exists public.messages (
   id text primary key,
   district_id text not null references public.districts(id) on delete cascade,
   city_id text references public.cities(id) on delete set null,
+  police_station_id text,
   sender_id text not null,
   recipient_id text,
   team_id text,
@@ -828,6 +831,7 @@ begin
 end;
 $$;
 
-grant execute on function public.ingest_safewalk_sos(text, text, double precision, double precision, text, text, bigint, text, text, text) to anon, authenticated;
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
 grant execute on function public.ingest_safewalk_sos(text, text, double precision, double precision, text, text, bigint, text, text, text, text, text, text) to anon, authenticated;
 

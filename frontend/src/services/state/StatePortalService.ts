@@ -11,6 +11,7 @@ import type {
   CityAuditLogItem,
   CityManagedUser
 } from '../city/CityPortalService';
+import { shouldUseStateCloud, StateCloudService } from './StateCloudService';
 
 export function getStateBackendUrl(): string {
   if (typeof window !== 'undefined') {
@@ -254,6 +255,7 @@ async function fetchJson<T>(url: string, token: string, init?: RequestInit): Pro
 
 export class StatePortalService {
   static fetchCommandSummary(token: string, signal?: AbortSignal): Promise<StateCommandSummaryResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchCommandSummary(token);
     return fetchJson<StateCommandSummaryResponse>(`${getStateBackendUrl()}/api/state/command-summary`, token, {
       method: 'GET',
       signal
@@ -261,6 +263,7 @@ export class StatePortalService {
   }
 
   static fetchDistrictDetail(token: string, districtId: string, signal?: AbortSignal): Promise<StateDistrictDetailResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchDistrictDetail(token, districtId);
     return fetchJson<StateDistrictDetailResponse>(
       `${getStateBackendUrl()}/api/state/districts/${encodeURIComponent(districtId)}`,
       token,
@@ -275,6 +278,7 @@ export class StatePortalService {
   ): Promise<{
     items: Array<IncidentEscalationRecord & { districtName?: string | null; districtCode?: string | null }>;
   }> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchStateEscalations(token, filters);
     const qs = new URLSearchParams();
     if (filters?.authorityLevel) qs.set('authorityLevel', filters.authorityLevel);
     if (filters?.districtId && filters.districtId !== 'all') qs.set('districtId', filters.districtId);
@@ -320,6 +324,7 @@ export class StatePortalService {
     filters?: { districtId?: string; fromTs?: number; toTs?: number; urgency?: string; category?: string },
     signal?: AbortSignal
   ): Promise<StateAnalyticsResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchStateAnalytics(token, filters);
     const qs = new URLSearchParams();
     if (filters?.districtId && filters.districtId !== 'all') qs.set('districtId', filters.districtId);
     if (typeof filters?.fromTs === 'number') qs.set('fromTs', String(filters.fromTs));
@@ -334,6 +339,7 @@ export class StatePortalService {
   }
 
   static fetchStateResources(token: string, signal?: AbortSignal): Promise<StateResourcesResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchStateResources(token);
     return fetchJson<StateResourcesResponse>(`${getStateBackendUrl()}/api/state/resources`, token, {
       method: 'GET',
       signal
@@ -345,6 +351,7 @@ export class StatePortalService {
     filters?: { districtId?: string; role?: string },
     signal?: AbortSignal
   ): Promise<StateUsersResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchStateUsers(token, filters);
     const qs = new URLSearchParams();
     if (filters?.districtId && filters.districtId !== 'all') qs.set('districtId', filters.districtId);
     if (filters?.role && filters.role !== 'all') qs.set('role', filters.role);
@@ -371,6 +378,7 @@ export class StatePortalService {
     filters?: { districtId?: string; category?: string; search?: string; limit?: number },
     signal?: AbortSignal
   ): Promise<StateAuditLogsResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchStateAuditLogs(token, filters);
     const qs = new URLSearchParams();
     if (filters?.districtId && filters.districtId !== 'all') qs.set('districtId', filters.districtId);
     if (filters?.category && filters.category !== 'all') qs.set('category', filters.category);

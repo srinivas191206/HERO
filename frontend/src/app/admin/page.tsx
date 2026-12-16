@@ -151,7 +151,10 @@ export default function StateAdminPortal() {
       if (!silent) setLoadingData(true);
       try {
         if (authMode === 'cloud') {
-          const snap = await SupabaseStateClient.fetchStateOperationsSnapshot(token);
+          const [snap, commandSum] = await Promise.all([
+            SupabaseStateClient.fetchStateOperationsSnapshot(token),
+            StatePortalService.fetchCommandSummary(token).catch(() => null)
+          ]);
           setOnlineOnlyBlocked(false);
           setDistricts(snap.districts);
           setStateIncidents(snap.incidents);
@@ -159,6 +162,9 @@ export default function StateAdminPortal() {
           setStateAuditLogs(snap.auditLogs);
           setInfraHealth(snap.health);
           setSnapshotTimestamp(snap.health.timestamp);
+          if (commandSum) {
+            setCommandSummary(commandSum);
+          }
           setFetchError(null);
           return;
         }

@@ -536,14 +536,14 @@ export default function PoliceStationWorkspacePage() {
 
   if (authError) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-rose-500/40 bg-slate-900 p-6 space-y-4 text-center">
-          <ShieldAlert className="w-10 h-10 text-rose-400 mx-auto" />
-          <h1 className="text-lg font-bold">Station Workspace Access Restricted</h1>
-          <p className="text-xs text-slate-300">{authError}</p>
+      <div className="min-h-screen bg-[#F4F6FA] text-slate-900 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-2xl border border-red-200 bg-white shadow-sm p-6 space-y-4 text-center">
+          <ShieldAlert className="w-10 h-10 text-red-600 mx-auto" />
+          <h1 className="text-lg font-bold text-[#0B1C3D]">Station Workspace Access Restricted</h1>
+          <p className="text-xs text-slate-600">{authError}</p>
           <Link
             href="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0E5AD6] hover:bg-[#0B49B0] text-xs font-semibold text-white"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Return to Login
           </Link>
@@ -552,21 +552,25 @@ export default function PoliceStationWorkspacePage() {
     );
   }
 
+  const isUnmappedLegacyStation = Boolean(
+    overview?.station && !overview.station.cityId && !overview.station.isCampusHackathonWorkspace
+  );
+
   const tabs: Array<{ id: StationSectionTab; label: string; icon: React.ReactNode }> = [
-    { id: 'dashboard', label: 'A. Dashboard', icon: <Activity className="w-3.5 h-3.5" /> },
-    { id: 'incidents', label: 'B. Live Incidents', icon: <ShieldAlert className="w-3.5 h-3.5" /> },
-    { id: 'assignments', label: 'C. Assignments', icon: <ClipboardList className="w-3.5 h-3.5" /> },
-    { id: 'personnel', label: 'D. Officers & Teams', icon: <Users className="w-3.5 h-3.5" /> },
-    { id: 'comms', label: 'E. Comms & Map', icon: <MessageSquare className="w-3.5 h-3.5" /> },
-    { id: 'evidence', label: 'F. Evidence & Reports', icon: <FileCheck2 className="w-3.5 h-3.5" /> },
-    { id: 'history', label: 'G. History', icon: <Archive className="w-3.5 h-3.5" /> },
-    { id: 'admin', label: 'H. Administration', icon: <Settings className="w-3.5 h-3.5" /> }
+    { id: 'dashboard', label: 'A. Dashboard', icon: <Activity className="w-4 h-4" /> },
+    { id: 'incidents', label: 'B. Live Incidents', icon: <ShieldAlert className="w-4 h-4" /> },
+    { id: 'assignments', label: 'C. Assignments', icon: <ClipboardList className="w-4 h-4" /> },
+    { id: 'personnel', label: 'D. Officers & Teams', icon: <Users className="w-4 h-4" /> },
+    { id: 'comms', label: 'E. Comms & Map', icon: <MessageSquare className="w-4 h-4" /> },
+    { id: 'evidence', label: 'F. Evidence & Reports', icon: <FileCheck2 className="w-4 h-4" /> },
+    { id: 'history', label: 'G. History', icon: <Archive className="w-4 h-4" /> },
+    { id: 'admin', label: 'H. Administration', icon: <Settings className="w-4 h-4" /> }
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/85 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen flex flex-col bg-[#F4F6FA] text-slate-900">
+      <header className="bg-[#0B1C3D] text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {authUser?.role !== 'station_commander' && (
               <Link
@@ -579,25 +583,33 @@ export default function PoliceStationWorkspacePage() {
                 }
                 aria-label="Return to Supervisory Command Portal"
                 title="Return to Supervisory Command Portal"
-                className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
+                className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/15 transition"
               >
                 <ArrowLeft className="w-4 h-4" />
               </Link>
             )}
+            <img src="/hero-logo.png" alt="HERO Crest" className="w-9 h-9 rounded-lg object-contain bg-white/10 p-0.5" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <Building2 className="w-5 h-5 text-sky-400" />
-                <h1 className="text-base sm:text-lg font-bold">
+                <h1 className="text-sm sm:text-base font-extrabold tracking-wide uppercase">
                   {overview?.station?.name || 'Police Station Operational Workspace'}
                 </h1>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30 font-bold uppercase">
+                  STATION WORKSPACE
+                </span>
                 {overview?.station?.isCampusHackathonWorkspace && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 font-semibold">
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-semibold">
                     Campus Test / Hackathon Workspace
                   </span>
                 )}
+                {isUnmappedLegacyStation && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-semibold">
+                    Unmapped Legacy APSAC Station
+                  </span>
+                )}
               </div>
-              <p className="text-[11px] text-slate-400">
-                Station-Level Field Execution · Commander: {authUser?.name || 'Authorized Duty Officer'} ({authUser?.role})
+              <p className="text-[11px] text-slate-300">
+                Station-Level Field Execution · Commander: <span className="font-semibold text-white">{authUser?.name || 'Authorized Duty Officer'}</span> ({authUser?.role})
               </p>
             </div>
           </div>
@@ -608,10 +620,10 @@ export default function PoliceStationWorkspacePage() {
                 aria-label="Select police station"
                 value={stationId || ''}
                 onChange={e => setStationId(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs text-white"
               >
                 {availableStations.map(s => (
-                  <option key={s.id} value={s.id}>
+                  <option key={s.id} value={s.id} className="text-slate-900 bg-white">
                     {s.name} ({s.code})
                   </option>
                 ))}
@@ -621,7 +633,7 @@ export default function PoliceStationWorkspacePage() {
               type="button"
               onClick={loadStationWorkspace}
               disabled={loading}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 flex items-center gap-1.5 disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white border border-white/15 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               Sync
@@ -629,7 +641,7 @@ export default function PoliceStationWorkspacePage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-xs text-rose-200 border border-rose-500/40 flex items-center gap-1"
+              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-semibold text-red-100 border border-red-400/30 flex items-center gap-1.5 cursor-pointer transition"
             >
               <LogOut className="w-3.5 h-3.5" />
               Exit
@@ -637,15 +649,16 @@ export default function PoliceStationWorkspacePage() {
           </div>
         </div>
 
-        <nav className="max-w-7xl mx-auto px-4 flex overflow-x-auto gap-1.5 pb-2.5">
+        {/* Mobile horizontal tabs */}
+        <nav className="lg:hidden max-w-[1600px] mx-auto px-4 flex overflow-x-auto gap-1.5 pb-2.5">
           {tabs.map(t => (
             <button
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition ${activeTab === t.id
-                ? 'bg-sky-600 text-white border-sky-500'
-                : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition cursor-pointer ${activeTab === t.id
+                ? 'bg-[#0E5AD6] text-white border-blue-400'
+                : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20'
                 }`}
             >
               {t.icon}
@@ -655,43 +668,78 @@ export default function PoliceStationWorkspacePage() {
         </nav>
       </header>
 
-      <div className="max-w-7xl mx-auto px-4 pt-3">
-        <SyncStatusBanner
-          isOnline={isOnline}
-          isCachedData={isCachedSnapshot}
-          lastSyncedAt={lastSyncedAt}
-          pendingCount={pendingOutboxCount}
-          failedCount={failedOutboxCount}
-          conflictCount={conflictOutboxCount}
-          isSyncing={loading}
-          onSyncNow={() => void loadStationWorkspace()}
-        />
-      </div>
+      <div className="flex-1 max-w-[1600px] w-full mx-auto flex">
+        {/* Desktop Left Sidebar matching State/District/City portals */}
+        <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white border-r border-slate-200 p-4 gap-1">
+          <div className="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            Station Field Execution
+          </div>
+          {tabs.map(t => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 text-left transition cursor-pointer ${active
+                  ? 'bg-[#EAF2FC] text-[#0E5AD6] border-l-4 border-l-[#0E5AD6]'
+                  : 'text-slate-700 hover:bg-slate-50 border-l-4 border-l-transparent'
+                  }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+          {overview?.station && (
+            <div className="mt-auto pt-4 border-t border-slate-200 px-2 space-y-1 text-[11px] text-slate-500">
+              <div className="font-bold text-slate-700 truncate">{overview.station.name}</div>
+              <div>District: {overview.station.districtName || overview.station.districtId}</div>
+              <div>
+                Jurisdiction:{' '}
+                <span className={isUnmappedLegacyStation ? 'text-amber-700 font-semibold' : 'text-slate-700'}>
+                  {overview.station.cityName || (overview.station.isCampusHackathonWorkspace ? 'Aditya University' : 'Unmapped Legacy APSAC Station')}
+                </span>
+              </div>
+            </div>
+          )}
+        </aside>
 
-      <main className="max-w-7xl mx-auto px-4 py-5 space-y-4">
-        {notice && (
-          <div
-            className={`rounded-xl border px-4 py-2.5 text-xs flex items-center justify-between ${notice.kind === 'err'
-              ? 'border-rose-500/40 bg-rose-950/30 text-rose-200'
-              : 'border-emerald-500/40 bg-emerald-950/25 text-emerald-200'
-              }`}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() => setNotice(null)}
-              className="underline text-[11px]"
+        <main className="flex-1 min-w-0 px-4 sm:px-6 py-5 space-y-4">
+          <SyncStatusBanner
+            isOnline={isOnline}
+            isCachedData={isCachedSnapshot}
+            lastSyncedAt={lastSyncedAt}
+            pendingCount={pendingOutboxCount}
+            failedCount={failedOutboxCount}
+            conflictCount={conflictOutboxCount}
+            isSyncing={loading}
+            onSyncNow={() => void loadStationWorkspace()}
+          />
+
+          {notice && (
+            <div
+              className={`rounded-xl border px-4 py-2.5 text-xs flex items-center justify-between ${notice.kind === 'err'
+                ? 'border-red-200 bg-red-50 text-red-800'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                }`}
             >
-              Dismiss
-            </button>
-          </div>
-        )}
+              <span>{notice.text}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="underline text-[11px] font-semibold cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
-        {!overview && loading ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-12 text-center text-xs text-slate-400">
-            Loading Station Operational Workspace…
-          </div>
-        ) : overview ? (
+          {!overview && loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500 shadow-xs">
+              Loading Station Operational Workspace…
+            </div>
+          ) : overview ? (
           <>
             {activeTab === 'dashboard' && (
               <StationDashboardSection
@@ -783,7 +831,8 @@ export default function PoliceStationWorkspacePage() {
             )}
           </>
         ) : null}
-      </main>
+        </main>
+      </div>
 
       <StationIncidentDossierModal
         dossier={dossier}

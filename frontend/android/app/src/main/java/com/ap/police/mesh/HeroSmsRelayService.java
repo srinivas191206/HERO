@@ -61,9 +61,9 @@ public class HeroSmsRelayService extends Service {
 
     private static final String DEFAULT_BACKEND_URL = "http://localhost:5001";
     private static final String DEFAULT_GATEWAY_KEY = "hero-gateway-dev-key";
-    private static final String DEFAULT_CLOUD_URL = "https://fwfkiyuclcvjrtmhthls.supabase.co";
+    private static final String DEFAULT_CLOUD_URL = "https://xjkcrzgpkdgnyvdegdau.supabase.co";
     private static final String DEFAULT_CLOUD_ANON_KEY =
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ3ZmtpeXVjbGN2anJ0bWh0aGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NDU4NTQsImV4cCI6MjExMTMyMTg1NH0.sDlgyN_4VXyXGbVPGxGjIVpJys1dxGOZi7rPLcroXIw";
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhqa2Nyemdwa2Rnbnl2ZGVnZGF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MzUzODQsImV4cCI6MjExMzAxMTM4NH0.6tpXn4zednOmo69ljkXfBZbxvkQI-sTnbaQTPr3z53o";
 
     private static final AtomicBoolean drainingLock = new AtomicBoolean(false);
     private static volatile boolean serviceRunning = false;
@@ -236,6 +236,14 @@ public class HeroSmsRelayService extends Service {
             String gatewayKey = prefs.getString(KEY_GATEWAY_KEY, DEFAULT_GATEWAY_KEY);
             String cloudUrl = prefs.getString(KEY_CLOUD_URL, DEFAULT_CLOUD_URL).replaceAll("/+$", "");
             String cloudAnonKey = prefs.getString(KEY_CLOUD_ANON_KEY, DEFAULT_CLOUD_ANON_KEY);
+            if (cloudUrl.isEmpty() || cloudUrl.contains("fwfkiyuclcvjrtmhthls")) {
+                cloudUrl = DEFAULT_CLOUD_URL;
+                cloudAnonKey = DEFAULT_CLOUD_ANON_KEY;
+                prefs.edit()
+                        .putString(KEY_CLOUD_URL, cloudUrl)
+                        .putString(KEY_CLOUD_ANON_KEY, cloudAnonKey)
+                        .apply();
+            }
             String cloudToken = prefs.getString(KEY_CLOUD_TOKEN, "");
             String endpoint = backendUrl + "/api/incidents/sos-ping";
 

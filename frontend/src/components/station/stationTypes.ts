@@ -251,13 +251,13 @@ export interface StationAuditLogRow {
 export function availabilityBadgeClass(status: 'available' | 'busy' | 'unavailable' | 'unknown'): string {
   switch (status) {
     case 'available':
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'busy':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+      return 'bg-amber-50 text-amber-800 border-amber-300';
     case 'unavailable':
-      return 'bg-rose-500/15 text-rose-300 border-rose-500/40';
+      return 'bg-red-50 text-red-700 border-red-200';
     default:
-      return 'bg-slate-700/40 text-slate-300 border-slate-600/50';
+      return 'bg-slate-100 text-slate-600 border-slate-200';
   }
 }
 
@@ -265,22 +265,22 @@ export function assignmentBadgeClass(status: string): string {
   switch (status) {
     case 'pending':
     case 'assigned':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+      return 'bg-amber-50 text-amber-800 border-amber-300';
     case 'acknowledged':
-      return 'bg-sky-500/15 text-sky-300 border-sky-500/40';
+      return 'bg-sky-50 text-sky-700 border-sky-200';
     case 'en_route':
-      return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40';
+      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
     case 'on_scene':
     case 'assistance_provided':
-      return 'bg-teal-500/15 text-teal-300 border-teal-500/40';
+      return 'bg-teal-50 text-teal-700 border-teal-200';
     case 'completed':
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     case 'unable_to_locate':
     case 'unavailable':
     case 'cancelled':
-      return 'bg-rose-500/15 text-rose-300 border-rose-500/40';
+      return 'bg-red-50 text-red-700 border-red-200';
     default:
-      return 'bg-slate-700/40 text-slate-300 border-slate-600/50';
+      return 'bg-slate-100 text-slate-600 border-slate-200';
   }
 }
 

@@ -34,8 +34,8 @@ export const ReceiverQueueSection: React.FC<Props> = ({ alerts, onRetryAlert }) 
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs text-slate-300 flex items-start gap-2">
-        <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-3 text-xs text-slate-700 flex items-start gap-2">
+        <Info className="w-4 h-4 text-[#0E5AD6] shrink-0 mt-0.5" />
         <div>
           Delivery stages track transport reliability only (<strong>Captured → Queued → Forwarding attempted → Backend received → Acknowledged</strong>).
           Backend acknowledgement confirms server persistence, not incident verification.
@@ -48,8 +48,8 @@ export const ReceiverQueueSection: React.FC<Props> = ({ alerts, onRetryAlert }) 
           onClick={() => setStageFilter('all')}
           className={`px-2.5 py-1 rounded-lg text-xs border ${
             stageFilter === 'all'
-              ? 'bg-sky-600 text-white border-sky-500'
-              : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+              ? 'bg-[#0E5AD6] text-white border-sky-500'
+              : 'bg-white shadow-xs text-slate-700 border-slate-200 hover:bg-slate-100'
           }`}
         >
           All ({alerts.length})
@@ -63,8 +63,8 @@ export const ReceiverQueueSection: React.FC<Props> = ({ alerts, onRetryAlert }) 
               onClick={() => setStageFilter(stage)}
               className={`px-2.5 py-1 rounded-lg text-xs border ${
                 stageFilter === stage
-                  ? 'bg-sky-600 text-white border-sky-500'
-                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+                  ? 'bg-[#0E5AD6] text-white border-sky-500'
+                  : 'bg-white shadow-xs text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
               {stage} ({count})
@@ -74,13 +74,13 @@ export const ReceiverQueueSection: React.FC<Props> = ({ alerts, onRetryAlert }) 
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-8 text-center text-xs text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-8 text-center text-xs text-slate-500">
           No delivery queue records match this filter.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/70">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950/70 text-[11px] uppercase text-slate-400 border-b border-slate-800">
+            <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="px-3 py-2.5">Local Queue / Alert ID</th>
                 <th className="px-3 py-2.5">Source</th>
@@ -94,26 +94,26 @@ export const ReceiverQueueSection: React.FC<Props> = ({ alerts, onRetryAlert }) 
             </thead>
             <tbody className="divide-y divide-slate-800/70">
               {rows.map(({ item, stage }) => (
-                <tr key={item.alertId} className="hover:bg-slate-800/30">
-                  <td className="px-3 py-2.5 font-mono text-slate-100">{item.alertId}</td>
-                  <td className="px-3 py-2.5 text-slate-300">{inferCaptureSource(item.trigger)}</td>
+                <tr key={item.alertId} className="hover:bg-slate-100">
+                  <td className="px-3 py-2.5 font-mono text-slate-900">{item.alertId}</td>
+                  <td className="px-3 py-2.5 text-slate-700">{inferCaptureSource(item.trigger)}</td>
                   <td className="px-3 py-2.5">
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] ${stageBadgeStyle(stage)}`}>
                       <ArrowRightLeft className="w-3 h-3" />
                       {stage}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 font-mono text-slate-200">
+                  <td className="px-3 py-2.5 font-mono text-slate-800">
                     {item.forwardingAttempts ?? (item.relayedCount > 0 ? 1 : 0)}
                   </td>
-                  <td className="px-3 py-2.5 text-slate-400">
+                  <td className="px-3 py-2.5 text-slate-500">
                     <div>{formatTimestamp(item.firstSeenAt)}</div>
                     <div className="text-[10px] text-slate-500">Upd: {formatTimestamp(item.lastUpdatedAt)}</div>
                   </td>
-                  <td className="px-3 py-2.5 font-mono text-emerald-300">
+                  <td className="px-3 py-2.5 font-mono text-emerald-700">
                     {item.backendIncidentId || (stage === 'Backend received' ? 'Received (ID pending)' : '—')}
                   </td>
-                  <td className="px-3 py-2.5 max-w-[200px] truncate text-rose-300 font-mono text-[11px]">
+                  <td className="px-3 py-2.5 max-w-[200px] truncate text-red-700 font-mono text-[11px]">
                     {item.lastRelayError ? redactDiagnosticText(item.lastRelayError, 90) : '—'}
                   </td>
                   <td className="px-3 py-2.5 text-right">
@@ -121,7 +121,7 @@ export const ReceiverQueueSection: React.FC<Props> = ({ alerts, onRetryAlert }) 
                       <button
                         type="button"
                         onClick={() => onRetryAlert(item.alertId)}
-                        className="px-2 py-1 rounded bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-500/40 text-[11px]"
+                        className="px-2 py-1 rounded bg-[#0E5AD6]/25 hover:bg-[#0E5AD6]/40 text-sky-200 border border-sky-500/40 text-[11px]"
                       >
                         Retry
                       </button>

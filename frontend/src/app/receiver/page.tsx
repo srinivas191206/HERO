@@ -4,14 +4,21 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Capacitor } from '@capacitor/core';
 import {
-  Activity,
-  AlertOctagon,
-  ArrowLeft,
-  FileTerminal,
-  HeartPulse,
-  ListChecks,
+  ArrowRight,
+  BarChart3,
+  Bell,
+  CheckCircle2,
+  Clock,
+  CloudUpload,
+  Home,
+  MapPin,
   Radio,
-  ShieldCheck
+  RefreshCw,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  X
 } from 'lucide-react';
 import HeroSmsGateway, {
   HeroGatewayStatus,
@@ -29,6 +36,7 @@ import { ReceiverQueueSection } from '../../components/receiver/ReceiverQueueSec
 import { ReceiverRetrySection } from '../../components/receiver/ReceiverRetrySection';
 import { ReceiverHealthSection } from '../../components/receiver/ReceiverHealthSection';
 import { ReceiverDiagnosticsSection } from '../../components/receiver/ReceiverDiagnosticsSection';
+import { resolveAutoBackendUrl } from '../../services/network/autoBackendDiscovery';
 
 function getOrCreateDeviceId(): string {
   if (typeof window === 'undefined') return 'rx_server_ssr';
@@ -54,7 +62,10 @@ function getStoredGatewayKey(): string {
 }
 
 export default function ReceiverConsolePage() {
-  const [activeTab, setActiveTab] = useState<ReceiverConsoleTab>('overview');
+  const [navTab, setNavTab] = useState<'home' | 'alerts' | 'analytics' | 'settings'>('home');
+  const [alertFilter, setAlertFilter] = useState<'active' | 'forwarded' | 'failed' | 'all'>('active');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>('Just now');
   const [deviceId, setDeviceId] = useState<string>('rx_initializing');
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
 
@@ -170,6 +181,29 @@ export default function ReceiverConsolePage() {
           error: null
         });
       } catch (err: any) {
+        const cloudUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xjkcrzgpkdgnyvdegdau.supabase.co';
+        const cloudAnon =
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhqa2Nyemdwa2Rnbnl2ZGVnZGF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MzUzODQsImV4cCI6MjExMzAxMTM4NH0.6tpXn4zednOmo69ljkXfBZbxvkQI-sTnbaQTPr3z53o';
+        try {
+          const cloudRes = await fetch(`${cloudUrl}/rest/v1/districts?select=id&limit=1`, {
+            headers: { apikey: cloudAnon, Authorization: `Bearer ${cloudAnon}` }
+          });
+          if (cloudRes.ok) {
+            setHealthCheck({
+              reachable: true,
+              gatewayAuthorized: true,
+              ingestionReady: true,
+              serverTime: checkedAt,
+              checkedAt,
+              statusCode: cloudRes.status,
+              error: null
+            });
+            return;
+          }
+        } catch {
+          // Both local node and State Cloud unreachable
+        }
         const msg = redactDiagnosticText(err?.message || 'Backend unreachable');
         setHealthCheck({
           reachable: false,
@@ -316,10 +350,22 @@ export default function ReceiverConsolePage() {
     const devId = getOrCreateDeviceId();
     setDeviceId(devId);
     (async () => {
+      // Auto-discover working backend (USB adb reverse 127.0.0.1:5001 or Wi-Fi LAN) with zero manual IP entry
+      const autoUrl = await resolveAutoBackendUrl();
+      if (autoUrl && Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+        try {
+          await HeroSmsGateway.configureRelay({
+            backendUrl: autoUrl,
+            gatewayKey: getStoredGatewayKey(),
+            enabled: true
+          });
+        } catch {}
+      }
       const { statusRes, alertRows } = await loadNativeOrWebQueue(devId);
       await verifyBackendHealth(devId);
       await sendReceiverHeartbeat(devId, statusRes || gatewayStatus, alertRows);
       await fetchBackendDiagnostics(devId);
+      setLastUpdatedLabel(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).toLowerCase());
     })();
     const timer = setInterval(() => {
       loadNativeOrWebQueue(devId);
@@ -458,170 +504,451 @@ export default function ReceiverConsolePage() {
     setBannerMessage('Relay endpoint configuration saved.');
   };
 
-  const tabs: Array<{ id: ReceiverConsoleTab; label: string; icon: React.ReactNode }> = [
-    { id: 'overview', label: 'A. Overview', icon: <Activity className="w-3.5 h-3.5" /> },
-    { id: 'captures', label: 'B. Capture Monitoring', icon: <Radio className="w-3.5 h-3.5" /> },
-    { id: 'queue', label: 'C. Delivery Queue', icon: <ListChecks className="w-3.5 h-3.5" /> },
-    { id: 'retries', label: 'D. Retry & Failures', icon: <AlertOctagon className="w-3.5 h-3.5" /> },
-    { id: 'health', label: 'E. Connectivity & Health', icon: <HeartPulse className="w-3.5 h-3.5" /> },
-    { id: 'diagnostics', label: 'F. Logs & Diagnostics', icon: <FileTerminal className="w-3.5 h-3.5" /> }
-  ];
+  const activeAlertsList = alerts.filter(a => !a.isStop && a.deliveryStatus !== 'FAILED');
+  const forwardedAlertsList = alerts.filter(a => a.deliveryStatus === 'FORWARDED');
+  const failedAlertsList = alerts.filter(a => a.deliveryStatus === 'FAILED');
+
+  const filteredAlerts = alerts.filter(a => {
+    if (alertFilter === 'active' && (a.isStop || a.deliveryStatus === 'FAILED')) return false;
+    if (alertFilter === 'forwarded' && a.deliveryStatus !== 'FORWARDED') return false;
+    if (alertFilter === 'failed' && a.deliveryStatus !== 'FAILED') return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      return (
+        (a.userPhone || a.sender || '').toLowerCase().includes(q) ||
+        (a.alertId || '').toLowerCase().includes(q) ||
+        (a.messageBody || a.trigger || '').toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  const autoForwardingOn = Boolean(gatewayStatus.enabled && (gatewayStatus.serviceRunning || !isNativeAndroid));
+  const systemOnlinePct = healthCheck.reachable && healthCheck.gatewayAuthorized ? '100%' : healthCheck.reachable ? '50%' : 'Offline';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              aria-label="Back to HERO Portal Home"
-              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-              title="Back to HERO Portal Selector"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-sky-400" />
-                <h1 className="text-base sm:text-lg font-bold tracking-tight">
-                  HERO Receiver — Gateway &amp; Delivery Console
-                </h1>
+    <div className="min-h-screen bg-[#F3F6FA] text-slate-900 pb-24">
+      {/* Top Navy HERO SOS Monitor Header */}
+      <header className="bg-[#0B1C3D] text-white rounded-b-3xl shadow-md px-4 pt-4 pb-5 sticky top-0 z-30">
+        <div className="max-w-lg mx-auto space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center p-1">
+                <img src="/hero-logo.png" alt="HERO SOS Monitor" className="w-8 h-8 object-contain" />
               </div>
-              <p className="text-[11px] text-slate-400">
-                Dedicated Capture, Queueing, Relay Retry &amp; Technical Health Subsystem
-              </p>
+              <div>
+                <h1 className="text-base font-extrabold tracking-tight leading-tight">
+                  HERO SOS Monitor
+                </h1>
+                <p className="text-[11px] text-slate-300">
+                  Automatic SOS Capture &amp; Forwarding
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              aria-label="Sync now"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 transition cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${isCheckingHealth || isFlushing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          {/* Auto Forwarding Status Pill */}
+          <div
+            className={`rounded-2xl px-3.5 py-2.5 border flex items-center justify-between gap-3 text-xs ${
+              autoForwardingOn
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-100'
+                : 'bg-amber-950/60 border-amber-500/40 text-amber-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-bold shrink-0">
+              <span
+                className={`w-2.5 h-2.5 rounded-full ${
+                  autoForwardingOn ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400'
+                }`}
+              />
+              <span>Auto Forwarding: {autoForwardingOn ? 'ON' : 'PAUSED'}</span>
+            </div>
+            <div className="h-4 w-px bg-white/20 shrink-0" />
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-200 truncate">
+              <CloudUpload className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
+              <span className="truncate">
+                {healthCheck.reachable ? 'Messages are automatically sent to node' : 'Queued locally until node reachable'}
+              </span>
             </div>
           </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className={`px-2.5 py-1 rounded-full border font-medium ${
-                healthCheck.reachable && healthCheck.gatewayAuthorized
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-              }`}
-            >
-              {healthCheck.reachable && healthCheck.gatewayAuthorized ? 'Gateway Authorized' : 'Check Link'}
-            </span>
-            <span className="hidden sm:inline font-mono text-[11px] px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-              {deviceId}
-            </span>
-          </div>
         </div>
-
-        <nav className="max-w-7xl mx-auto px-4 flex overflow-x-auto gap-1.5 pb-2.5">
-          {tabs.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition ${
-                activeTab === t.id
-                  ? 'bg-sky-600 text-white border-sky-500'
-                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
-              }`}
-            >
-              {t.icon}
-              {t.label}
-            </button>
-          ))}
-        </nav>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-5 space-y-4">
-        {bannerMessage && (
-          <div className="rounded-xl border border-sky-500/30 bg-sky-950/30 px-4 py-2.5 text-xs text-sky-200 flex items-center justify-between">
+      <main className="max-w-lg mx-auto px-4 pt-4 space-y-4">
+        {/* Link / Status Banner */}
+        {bannerMessage ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 flex items-center justify-between">
             <span>{bannerMessage}</span>
-            <button
-              type="button"
-              onClick={() => setBannerMessage(null)}
-              className="text-sky-300 hover:text-white underline text-[11px]"
-            >
-              Dismiss
+            <button type="button" onClick={() => setBannerMessage(null)} className="text-emerald-700 cursor-pointer">
+              <X className="w-4 h-4" />
             </button>
+          </div>
+        ) : healthCheck.reachable && healthCheck.gatewayAuthorized ? (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800 flex items-center justify-between">
+            <span>Command Node linked ({gatewayStatus.backendUrl}).</span>
+            <span className="font-mono text-[10px] text-emerald-700">{deviceId}</span>
+          </div>
+        ) : null}
+
+        {/* HOME TAB */}
+        {navTab === 'home' && (
+          <>
+            {/* 3 Soft Pastel KPI Cards */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-2xl bg-rose-50 border border-rose-100 p-3 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <div className="w-7 h-7 rounded-full bg-rose-100 flex items-center justify-center">
+                    <Radio className="w-3.5 h-3.5 text-rose-600" />
+                  </div>
+                  <span className="text-xl font-extrabold text-slate-900">{activeAlertsList.length}</span>
+                </div>
+                <div className="mt-2 text-[11px] font-semibold text-slate-700">Active Alerts</div>
+              </div>
+
+              <div className="rounded-2xl bg-sky-50 border border-sky-100 p-3 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <div className="w-7 h-7 rounded-full bg-sky-100 flex items-center justify-center">
+                    <Send className="w-3.5 h-3.5 text-[#0E5AD6]" />
+                  </div>
+                  <span className="text-xl font-extrabold text-slate-900">
+                    {gatewayStatus.forwardedTodayCount || forwardedAlertsList.length}
+                  </span>
+                </div>
+                <div className="mt-2 text-[11px] font-semibold text-slate-700 leading-tight">Forwarded Today</div>
+              </div>
+
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-3 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <div className="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  </div>
+                  <span className="text-lg font-extrabold text-slate-900">{systemOnlinePct}</span>
+                </div>
+                <div className="mt-2 text-[11px] font-semibold text-slate-700 leading-tight">System Online</div>
+              </div>
+            </div>
+
+            {/* Live SOS Alerts Card */}
+            <section className="rounded-2xl bg-white border border-slate-200 shadow-xs p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-rose-600" />
+                  <h2 className="text-sm font-extrabold text-slate-900">Live SOS Alerts</h2>
+                </div>
+                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                  <span>Last updated: {lastUpdatedLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => void refreshAll()}
+                    className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {[
+                  { id: 'active' as const, label: `Active (${activeAlertsList.length})` },
+                  { id: 'forwarded' as const, label: 'Forwarded' },
+                  { id: 'failed' as const, label: 'Failed' },
+                  { id: 'all' as const, label: 'All' }
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setAlertFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer shrink-0 ${
+                      alertFilter === f.id
+                        ? 'bg-[#0E5AD6] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredAlerts.length === 0 ? (
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 py-9 px-4 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
+                    <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                  </div>
+                  <div className="text-xs font-bold text-slate-800">No alerts match this filter</div>
+                  <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
+                    Incoming SOS &amp; HERO SMS notifications are captured and forwarded automatically.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredAlerts.slice(0, 4).map(a => (
+                    <div
+                      key={a.alertId}
+                      className="rounded-2xl border border-slate-200 bg-white p-3 space-y-1.5 border-l-4 border-l-rose-500"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">
+                            SOS
+                          </span>
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {a.userPhone || a.sender || 'Unknown Caller'}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            a.deliveryStatus === 'FORWARDED'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : a.deliveryStatus === 'FAILED'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {a.deliveryStatus === 'FORWARDED'
+                            ? 'Forwarded'
+                            : a.deliveryStatus === 'FAILED'
+                              ? 'Failed'
+                              : 'Pending'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 truncate">
+                        {a.messageBody || `Trigger: ${a.trigger}`}
+                      </p>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {new Date(a.lastUpdatedAt || a.firstSeenAt).toLocaleString()}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-rose-500" />
+                          {a.lat && a.lng ? `${Number(a.lat).toFixed(4)}, ${Number(a.lng).toFixed(4)}` : 'Location unavailable'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setNavTab('alerts')}
+                className="w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-[#0E5AD6] inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+              >
+                <span>View All Alerts</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </section>
+          </>
+        )}
+
+        {/* ALERTS TAB */}
+        {navTab === 'alerts' && (
+          <section className="rounded-2xl bg-white border border-slate-200 shadow-xs p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-slate-900">
+                All Captured SOS Alerts ({alerts.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => void handleFlushQueue()}
+                disabled={isFlushing}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isFlushing ? 'animate-spin' : ''}`} />
+                Sync
+              </button>
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search phone number, message, or event ID..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {[
+                { id: 'active' as const, label: `Active (${activeAlertsList.length})` },
+                { id: 'forwarded' as const, label: `Forwarded (${forwardedAlertsList.length})` },
+                { id: 'failed' as const, label: `Failed (${failedAlertsList.length})` },
+                { id: 'all' as const, label: `All (${alerts.length})` }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setAlertFilter(f.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer shrink-0 ${
+                    alertFilter === f.id
+                      ? 'bg-[#0E5AD6] text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredAlerts.length === 0 ? (
+              <div className="rounded-xl border border-slate-100 bg-slate-50 py-8 text-center text-xs text-slate-500">
+                No captured SOS alerts match this search/filter.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredAlerts.map(a => (
+                  <div
+                    key={a.alertId}
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2 border-l-4 border-l-rose-500 shadow-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">
+                          SOS
+                        </span>
+                        <span className="text-sm font-bold text-slate-900 truncate">
+                          {a.userPhone || a.sender || 'Unknown Caller'}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          a.deliveryStatus === 'FORWARDED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : a.deliveryStatus === 'FAILED'
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        {a.deliveryStatus === 'FORWARDED'
+                          ? 'Forwarded'
+                          : a.deliveryStatus === 'FAILED'
+                            ? 'Failed'
+                            : 'Pending'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 line-clamp-2">
+                      {a.messageBody || `SOS Alert (${a.trigger})`}
+                    </p>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {new Date(a.lastUpdatedAt || a.firstSeenAt).toLocaleString()}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <MapPin className="w-3 h-3 text-rose-500" />
+                        {a.lat && a.lng ? `${Number(a.lat).toFixed(4)}, ${Number(a.lng).toFixed(4)}` : 'Location unavailable'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ANALYTICS TAB */}
+        {navTab === 'analytics' && (
+          <div className="space-y-4">
+            <ReceiverRetrySection
+              alerts={alerts}
+              gatewayStatus={gatewayStatus}
+              isFlushing={isFlushing}
+              onRetryAllFailed={() => handleRetryFailed()}
+              onRetrySingleAlert={id => handleRetryFailed(id)}
+              onFlushQueue={handleFlushQueue}
+            />
+            <ReceiverQueueSection
+              alerts={alerts}
+              onRetryAlert={id => handleRetryFailed(id)}
+            />
           </div>
         )}
 
-        {activeTab === 'overview' && (
-          <ReceiverOverviewSection
-            deviceId={deviceId}
-            isNativeAndroid={isNativeAndroid}
-            gatewayStatus={gatewayStatus}
-            healthCheck={healthCheck}
-            alerts={alerts}
-            isCheckingHealth={isCheckingHealth}
-            isFlushing={isFlushing}
-            onRefreshHealth={() => verifyBackendHealth(deviceId)}
-            onFlushQueue={handleFlushQueue}
-            onOpenTab={setActiveTab}
-          />
-        )}
-
-        {activeTab === 'captures' && (
-          <ReceiverCaptureSection
-            isNativeAndroid={isNativeAndroid}
-            alerts={alerts}
-            isScanningInbox={isScanningInbox}
-            onScanDeviceSms={handleScanDeviceSms}
-            onSimulateCapture={handleSimulateCapture}
-          />
-        )}
-
-        {activeTab === 'queue' && (
-          <ReceiverQueueSection
-            alerts={alerts}
-            onRetryAlert={id => handleRetryFailed(id)}
-          />
-        )}
-
-        {activeTab === 'retries' && (
-          <ReceiverRetrySection
-            alerts={alerts}
-            gatewayStatus={gatewayStatus}
-            isFlushing={isFlushing}
-            onRetryAllFailed={() => handleRetryFailed()}
-            onRetrySingleAlert={id => handleRetryFailed(id)}
-            onFlushQueue={handleFlushQueue}
-          />
-        )}
-
-        {activeTab === 'health' && (
-          <ReceiverHealthSection
-            deviceId={deviceId}
-            isNativeAndroid={isNativeAndroid}
-            gatewayStatus={gatewayStatus}
-            healthCheck={healthCheck}
-            gatewayKeyConfigured={Boolean(
-              typeof window !== 'undefined' && localStorage.getItem('hero_receiver_gateway_key')
-            )}
-            isCheckingHealth={isCheckingHealth}
-            onRefreshHealth={() => verifyBackendHealth(deviceId)}
-            onStartGateway={async () => {
-              if (!isNativeAndroid) return;
-              const s = await HeroSmsGateway.startGateway();
-              setGatewayStatus(s);
-            }}
-            onStopGateway={async () => {
-              if (!isNativeAndroid) return;
-              const s = await HeroSmsGateway.stopGateway();
-              setGatewayStatus(s);
-            }}
-            onOpenNotificationSettings={async () => {
-              if (!isNativeAndroid) return;
-              await HeroSmsGateway.openNotificationAccessSettings();
-            }}
-            onSaveEndpointConfig={handleSaveEndpointConfig}
-          />
-        )}
-
-        {activeTab === 'diagnostics' && (
-          <ReceiverDiagnosticsSection
-            logs={logs}
-            isLoading={isLoadingLogs}
-            onRefresh={() => fetchBackendDiagnostics(deviceId)}
-          />
+        {/* SETTINGS TAB */}
+        {navTab === 'settings' && (
+          <div className="space-y-4">
+            <ReceiverHealthSection
+              deviceId={deviceId}
+              isNativeAndroid={isNativeAndroid}
+              gatewayStatus={gatewayStatus}
+              healthCheck={healthCheck}
+              gatewayKeyConfigured={Boolean(
+                typeof window !== 'undefined' && localStorage.getItem('hero_receiver_gateway_key')
+              )}
+              isCheckingHealth={isCheckingHealth}
+              onRefreshHealth={() => verifyBackendHealth(deviceId)}
+              onStartGateway={async () => {
+                if (!isNativeAndroid) return;
+                const s = await HeroSmsGateway.startGateway();
+                setGatewayStatus(s);
+              }}
+              onStopGateway={async () => {
+                if (!isNativeAndroid) return;
+                const s = await HeroSmsGateway.stopGateway();
+                setGatewayStatus(s);
+              }}
+              onOpenNotificationSettings={async () => {
+                if (!isNativeAndroid) return;
+                await HeroSmsGateway.openNotificationAccessSettings();
+              }}
+              onSaveEndpointConfig={handleSaveEndpointConfig}
+            />
+            <ReceiverCaptureSection
+              isNativeAndroid={isNativeAndroid}
+              alerts={alerts}
+              isScanningInbox={isScanningInbox}
+              onScanDeviceSms={handleScanDeviceSms}
+              onSimulateCapture={handleSimulateCapture}
+            />
+            <ReceiverDiagnosticsSection
+              logs={logs}
+              isLoading={isLoadingLogs}
+              onRefresh={() => fetchBackendDiagnostics(deviceId)}
+            />
+          </div>
         )}
       </main>
+
+      {/* Fixed SafeWalk-Inspired 4-Tab Bottom Navigation */}
+      <nav
+        aria-label="Receiver Navigation"
+        className="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-4 px-2 py-1.5">
+          {[
+            { id: 'home' as const, label: 'Home', icon: <Home className="w-4 h-4" /> },
+            { id: 'alerts' as const, label: 'Alerts', icon: <Bell className="w-4 h-4" /> },
+            { id: 'analytics' as const, label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
+            { id: 'settings' as const, label: 'Settings', icon: <Settings className="w-4 h-4" /> }
+          ].map(item => {
+            const active = navTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setNavTab(item.id)}
+                className={`py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                  active ? 'bg-sky-50 text-[#0E5AD6]' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

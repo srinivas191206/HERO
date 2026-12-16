@@ -7,6 +7,7 @@ import { clientCommunicationEngine } from '../services/communication/Communicati
 import { clientEventBus } from '../services/events/EventBus';
 import { SupabaseStateClient } from '../services/cloud/SupabaseStateClient';
 import { SyncClient } from '../services/sync/SyncClient';
+import { resolveAutoBackendUrl } from '../services/network/autoBackendDiscovery';
 
 const getBackendUrl = () => {
   if (typeof window !== 'undefined') {
@@ -154,11 +155,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
 
-      const response = await fetch(`${getBackendUrl()}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ badgeNumber, pin })
-      });
+      const attemptLoginFetch = async (baseUrl: string): Promise<Response> => {
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), 5000);
+        try {
+          return await fetch(`${baseUrl}/api/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ badgeNumber, pin }),
+            signal: ctrl.signal
+          });
+        } finally {
+          window.clearTimeout(timer);
+        }
+      };
+
+      const primaryUrl = getBackendUrl();
+      let response: Response;
+      try {
+        response = await attemptLoginFetch(primaryUrl);
+      } catch (primaryErr) {
+        const discovered = await resolveAutoBackendUrl();
+        if (discovered && discovered !== primaryUrl) {
+          response = await attemptLoginFetch(discovered);
+        } else {
+          throw primaryErr instanceof Error && primaryErr.name === 'AbortError'
+            ? new Error(`Connection to ${primaryUrl} timed out. Ensure HERO Backend (:5001) is running.`)
+            : primaryErr;
+        }
+      }
 
       const data = await response.json();
       if (!response.ok) {

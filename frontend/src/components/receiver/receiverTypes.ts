@@ -107,19 +107,19 @@ export function classifyDeliveryStage(row: Partial<NativeSmsAlertRow>): Receiver
 export function stageBadgeStyle(stage: ReceiverDeliveryStage): string {
   switch (stage) {
     case 'Acknowledged':
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+      return 'bg-emerald-500/15 text-emerald-700 border-emerald-500/40';
     case 'Backend received':
       return 'bg-teal-500/15 text-teal-300 border-teal-500/40';
     case 'Forwarding attempted':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+      return 'bg-amber-500/15 text-amber-700 border-amber-500/40';
     case 'Queued':
-      return 'bg-sky-500/15 text-sky-300 border-sky-500/40';
+      return 'bg-sky-500/15 text-[#0E5AD6] border-sky-500/40';
     case 'Captured':
       return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40';
     case 'Failed':
-      return 'bg-rose-500/20 text-rose-300 border-rose-500/50';
+      return 'bg-rose-500/20 text-red-700 border-rose-500/50';
     default:
-      return 'bg-slate-700/40 text-slate-300 border-slate-600/50';
+      return 'bg-slate-700/40 text-slate-700 border-slate-600/50';
   }
 }
 

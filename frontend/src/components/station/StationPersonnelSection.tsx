@@ -63,7 +63,7 @@ export const StationPersonnelSection: React.FC<Props> = ({
   return (
     <div className="space-y-5">
       {/* Header & Filter Bar */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {(['all', 'available', 'busy', 'unavailable', 'unknown'] as const).map(state => (
             <button
@@ -72,8 +72,8 @@ export const StationPersonnelSection: React.FC<Props> = ({
               onClick={() => setAvailabilityFilter(state)}
               className={`px-2.5 py-1 rounded-lg text-xs border capitalize ${
                 availabilityFilter === state
-                  ? 'bg-sky-600 text-white border-sky-500'
-                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                  ? 'bg-[#0E5AD6] text-white border-sky-500'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
               {state}
@@ -84,7 +84,7 @@ export const StationPersonnelSection: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setShowAddForm(v => !v)}
-          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium flex items-center gap-1.5"
+          className="px-3 py-1.5 rounded-lg bg-[#0E5AD6] hover:bg-[#0B49B0] text-white text-xs font-medium flex items-center gap-1.5"
         >
           <UserPlus className="w-3.5 h-3.5" />
           Provision Station Officer
@@ -94,7 +94,7 @@ export const StationPersonnelSection: React.FC<Props> = ({
       {showAddForm && (
         <form
           onSubmit={handleAdd}
-          className="rounded-xl border border-sky-500/30 bg-slate-900/90 p-4 space-y-3"
+          className="rounded-xl border border-sky-500/30 bg-white shadow-xs p-4 space-y-3"
         >
           <div className="text-xs font-semibold text-sky-200">
             Provision New Field Officer (Strictly Bounded to Own Station)
@@ -106,7 +106,7 @@ export const StationPersonnelSection: React.FC<Props> = ({
               onChange={e => setBadgeNumber(e.target.value)}
               placeholder="Badge Number (e.g., sho_p10)"
               required
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             />
             <input
               type="text"
@@ -114,7 +114,7 @@ export const StationPersonnelSection: React.FC<Props> = ({
               onChange={e => setName(e.target.value)}
               placeholder="Officer Full Name"
               required
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             />
             <input
               type="password"
@@ -123,12 +123,12 @@ export const StationPersonnelSection: React.FC<Props> = ({
               placeholder="Initial PIN (min 4 chars)"
               required
               minLength={4}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             />
             <select
               value={teamId}
               onChange={e => setTeamId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             >
               <option value="">Default Station Team</option>
               {teams.map(t => (
@@ -142,14 +142,14 @@ export const StationPersonnelSection: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="px-3 py-1 rounded bg-slate-800 text-xs text-slate-300"
+              className="px-3 py-1 rounded bg-slate-100 text-xs text-slate-700"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white disabled:opacity-50"
+              className="px-3 py-1 rounded bg-[#0E5AD6] hover:bg-[#0B49B0] text-xs font-medium text-white disabled:opacity-50"
             >
               {submitting ? 'Creating…' : 'Create Field Officer'}
             </button>
@@ -159,13 +159,13 @@ export const StationPersonnelSection: React.FC<Props> = ({
 
       {/* Officers Grid */}
       <div className="space-y-2.5">
-        <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-          <UserCheck className="w-4 h-4 text-sky-400" />
+        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+          <UserCheck className="w-4 h-4 text-[#0E5AD6]" />
           Station Field Officers ({filteredOfficers.length})
         </h3>
 
         {filteredOfficers.length === 0 ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-xs text-slate-400">
+          <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-6 text-center text-xs text-slate-500">
             No officers match this availability filter.
           </div>
         ) : (
@@ -173,12 +173,12 @@ export const StationPersonnelSection: React.FC<Props> = ({
             {filteredOfficers.map(off => (
               <div
                 key={off.id}
-                className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 space-y-2.5"
+                className="rounded-xl border border-slate-200 bg-white shadow-xs p-3.5 space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-sm font-semibold text-slate-100">{off.name}</div>
-                    <div className="text-[11px] font-mono text-slate-400">
+                    <div className="text-sm font-semibold text-slate-900">{off.name}</div>
+                    <div className="text-[11px] font-mono text-slate-500">
                       {off.badgeNumber} · {off.teamName || 'Unassigned Team'}
                     </div>
                   </div>
@@ -191,23 +191,23 @@ export const StationPersonnelSection: React.FC<Props> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2">
                   <div className="flex items-center gap-1">
-                    <Radio className="w-3 h-3 text-sky-400" />
+                    <Radio className="w-3 h-3 text-[#0E5AD6]" />
                     <span>Heartbeat: {formatTimeAgo(off.lastHeartbeat)}</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Battery className="w-3 h-3 text-emerald-400" />
+                    <Battery className="w-3 h-3 text-emerald-600" />
                     <span>Battery: {off.battery != null ? `${off.battery}%` : 'Unknown'}</span>
                   </div>
-                  <div className="col-span-2 text-slate-400">
-                    Active Assignments: <strong className="text-slate-200">{off.activeAssignmentCount}</strong>
+                  <div className="col-span-2 text-slate-500">
+                    Active Assignments: <strong className="text-slate-800">{off.activeAssignmentCount}</strong>
                     {off.currentIncidentId && ` (${off.currentIncidentId} · ${off.currentAssignmentStatus})`}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1 border-t border-slate-800/70 text-[11px]">
-                  <span className={off.accountActive ? 'text-emerald-300' : 'text-rose-300'}>
+                <div className="flex items-center justify-between pt-1 border-t border-slate-200 text-[11px]">
+                  <span className={off.accountActive ? 'text-emerald-700' : 'text-red-700'}>
                     {off.accountActive ? 'Account Active' : 'Account Deactivated'}
                   </span>
                   <button
@@ -230,23 +230,23 @@ export const StationPersonnelSection: React.FC<Props> = ({
 
       {/* Station Teams & Units */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             <Users className="w-4 h-4 text-indigo-400" />
             Station Teams ({teams.length})
           </h3>
           {teams.length === 0 ? (
-            <div className="text-xs text-slate-400">No teams mapped to this station yet.</div>
+            <div className="text-xs text-slate-500">No teams mapped to this station yet.</div>
           ) : (
             <div className="space-y-2">
               {teams.map(t => (
                 <div
                   key={t.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between"
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-center justify-between"
                 >
                   <div>
-                    <div className="text-xs font-semibold text-slate-100">{t.name}</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-xs font-semibold text-slate-900">{t.name}</div>
+                    <div className="text-[11px] text-slate-500">
                       {t.availableCount} available · {t.busyCount} busy · {t.memberCount} total
                     </div>
                   </div>
@@ -263,27 +263,27 @@ export const StationPersonnelSection: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             <Building className="w-4 h-4 text-teal-400" />
             Station Facilities &amp; Response Units ({facilities.length})
           </h3>
           {facilities.length === 0 ? (
-            <div className="text-xs text-slate-400">No dedicated facilities registered for this station.</div>
+            <div className="text-xs text-slate-500">No dedicated facilities registered for this station.</div>
           ) : (
             <div className="space-y-2">
               {facilities.map(f => (
                 <div
                   key={f.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between text-xs"
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-center justify-between text-xs"
                 >
                   <div>
-                    <div className="font-semibold text-slate-100">{f.name}</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="font-semibold text-slate-900">{f.name}</div>
+                    <div className="text-[11px] text-slate-500">
                       {f.category} {f.subType ? `(${f.subType})` : ''} · Personnel: {f.personnelCount ?? 'N/A'}
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 text-[10px]">
+                  <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 text-[10px]">
                     {f.status}
                   </span>
                 </div>

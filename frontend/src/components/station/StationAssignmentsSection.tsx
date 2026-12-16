@@ -154,14 +154,14 @@ export const StationAssignmentsSection: React.FC<Props> = ({
     <div className="space-y-4">
       {/* Separation note */}
       <div className="rounded-xl border border-sky-500/30 bg-sky-950/25 px-4 py-2.5 text-xs text-sky-200 flex items-start gap-2">
-        <Info className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+        <Info className="w-4 h-4 text-[#0E5AD6] shrink-0 mt-0.5" />
         <span>
           <strong>Assignment Workflow:</strong> Updating an assignment to <code className="text-sky-100">completed</code> closes the responder task cleanly, while parent incident closure remains governed by City/District lifecycle verification. All dispatches here are explicit (no auto-dispatch).
         </span>
       </div>
 
       {/* Filter & Explicit Coordinate Bar */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -177,8 +177,8 @@ export const StationAssignmentsSection: React.FC<Props> = ({
               onClick={() => setViewFilter(id)}
               className={`px-2.5 py-1 rounded-lg text-xs border ${
                 viewFilter === id
-                  ? 'bg-sky-600 text-white border-sky-500'
-                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:bg-slate-800'
+                  ? 'bg-[#0E5AD6] text-white border-sky-500'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
               {label}
@@ -189,7 +189,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setShowCreateForm(v => !v)}
-          className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium flex items-center gap-1.5"
+          className="px-3 py-1.5 rounded-lg bg-[#0E5AD6] hover:bg-[#0B49B0] text-white text-xs font-medium flex items-center gap-1.5"
         >
           <PlusCircle className="w-3.5 h-3.5" />
           Assign Station Officer / Team
@@ -199,7 +199,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
       {showCreateForm && (
         <form
           onSubmit={handleCreateSubmit}
-          className="rounded-xl border border-sky-500/30 bg-slate-900/90 p-4 space-y-3"
+          className="rounded-xl border border-sky-500/30 bg-white shadow-xs p-4 space-y-3"
         >
           <div className="text-xs font-semibold text-sky-200">
             Explicit Station Assignment Creation (Within Own Station Scope)
@@ -208,7 +208,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
             <select
               value={newIncidentId}
               onChange={e => setNewIncidentId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             >
               <option value="">Select Station Incident…</option>
               {incidents.map(inc => (
@@ -226,7 +226,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                 const first = candidateList(nextType)[0]?.id || '';
                 setNewAssigneeId(first);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             >
               <option value="officer">Station Officer</option>
               <option value="team">Station Team</option>
@@ -236,7 +236,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
             <select
               value={newAssigneeId}
               onChange={e => setNewAssigneeId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             >
               <option value="">Select Resource…</option>
               {candidateList(newAssigneeType).map(c => (
@@ -251,21 +251,21 @@ export const StationAssignmentsSection: React.FC<Props> = ({
               value={newNotes}
               onChange={e => setNewNotes(e.target.value)}
               placeholder="Dispatch instructions (optional)"
-              className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-100"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-900"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowCreateForm(false)}
-              className="px-3 py-1 rounded bg-slate-800 text-xs text-slate-300"
+              className="px-3 py-1 rounded bg-slate-100 text-xs text-slate-700"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busyId === 'create' || !newIncidentId || !newAssigneeId}
-              className="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-medium text-white disabled:opacity-50"
+              className="px-3 py-1 rounded bg-[#0E5AD6] hover:bg-[#0B49B0] text-xs font-medium text-white disabled:opacity-50"
             >
               {busyId === 'create' ? 'Assigning…' : 'Create Assignment'}
             </button>
@@ -274,7 +274,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-8 text-center text-xs text-slate-400">
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-8 text-center text-xs text-slate-500">
           No station assignments match this view.
         </div>
       ) : (
@@ -283,37 +283,37 @@ export const StationAssignmentsSection: React.FC<Props> = ({
             const actions = NEXT_STATUS_ACTIONS[a.status] || [];
             const canReassign = !['completed', 'cancelled'].includes(a.status);
             return (
-              <div key={a.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+              <div key={a.id} className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-sky-300 font-bold">
+                      <span className="font-mono text-xs text-[#0E5AD6] font-bold">
                         {a.incidentReferenceNumber || a.incidentId}
                       </span>
                       <span className={`text-[10px] px-2 py-0.5 rounded border ${assignmentBadgeClass(a.status)}`}>
                         {a.status}
                       </span>
-                      <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                         {a.assigneeType}: {a.assigneeName || a.assigneeId}
                       </span>
                       {a.incidentLifecycleState && (
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-[11px] text-slate-500">
                           Incident: {a.incidentLifecycleState}
                         </span>
                       )}
                     </div>
 
-                    <div className="text-sm font-semibold text-slate-100">
+                    <div className="text-sm font-semibold text-slate-900">
                       {a.incidentTitle || 'Emergency Assignment'}
                     </div>
-                    <div className="text-[11px] text-slate-400 flex flex-wrap gap-3">
+                    <div className="text-[11px] text-slate-500 flex flex-wrap gap-3">
                       <span>Assigned by {a.assignedByName || a.assignedBy} ({a.assignedByRole || 'command'})</span>
                       <span>Assigned {formatTimeAgo(a.assignedAt)}</span>
                       {a.acknowledgedAt && <span>Acked {formatTimeAgo(a.acknowledgedAt)}</span>}
                       {a.completedAt && <span>Completed {formatTimeAgo(a.completedAt)}</span>}
                     </div>
                     {a.notes && (
-                      <div className="text-xs text-slate-300 bg-slate-950/60 border border-slate-800 rounded px-2.5 py-1.5 mt-1">
+                      <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 mt-1">
                         {a.notes}
                       </div>
                     )}
@@ -326,7 +326,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                         type="button"
                         disabled={busyId === a.id}
                         onClick={() => handleStatusClick(a.id, act.status)}
-                        className="px-2.5 py-1 rounded bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-500/40 text-xs flex items-center gap-1 disabled:opacity-50"
+                        className="px-2.5 py-1 rounded bg-[#0E5AD6]/25 hover:bg-[#0E5AD6]/40 text-sky-200 border border-sky-500/40 text-xs flex items-center gap-1 disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-3 h-3" />
                         {act.label}
@@ -344,7 +344,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                             setReassignAssigneeId(candidateList('officer')[0]?.id || '');
                           }
                         }}
-                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs flex items-center gap-1"
+                        className="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs flex items-center gap-1"
                       >
                         <ArrowRightLeft className="w-3 h-3" />
                         Reassign
@@ -356,7 +356,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                 {reassignTargetId === a.id && (
                   <form
                     onSubmit={e => handleReassignSubmit(e, a.id)}
-                    className="rounded-lg border border-amber-500/30 bg-slate-950/80 p-3 flex flex-wrap items-center gap-2 text-xs"
+                    className="rounded-lg border border-amber-500/30 bg-slate-50 p-3 flex flex-wrap items-center gap-2 text-xs"
                   >
                     <select
                       value={reassignType}
@@ -365,7 +365,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                         setReassignType(t);
                         setReassignAssigneeId(candidateList(t)[0]?.id || '');
                       }}
-                      className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-200"
+                      className="px-2 py-1 rounded bg-white shadow-xs border border-slate-200 text-slate-800"
                     >
                       <option value="officer">Officer</option>
                       <option value="team">Team</option>
@@ -374,7 +374,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                     <select
                       value={reassignAssigneeId}
                       onChange={e => setReassignAssigneeId(e.target.value)}
-                      className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-200 flex-1 min-w-[180px]"
+                      className="px-2 py-1 rounded bg-white shadow-xs border border-slate-200 text-slate-800 flex-1 min-w-[180px]"
                     >
                       {candidateList(reassignType).map(c => (
                         <option key={c.id} value={c.id}>
@@ -387,7 +387,7 @@ export const StationAssignmentsSection: React.FC<Props> = ({
                       value={reassignReason}
                       onChange={e => setReassignReason(e.target.value)}
                       placeholder="Reassignment reason"
-                      className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-200 flex-1 min-w-[160px]"
+                      className="px-2 py-1 rounded bg-white shadow-xs border border-slate-200 text-slate-800 flex-1 min-w-[160px]"
                     />
                     <button
                       type="submit"

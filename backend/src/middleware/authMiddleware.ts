@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import db, { getActiveDistrictId } from '../config/db';
 import { UserRole } from '../types';
@@ -145,7 +146,60 @@ export function resolveAuthoritativeUser(tokenPayload: AuthTokenPayload): {
   };
 }
 
-export function authenticateJWT(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+const supabaseTokenCache = new Map<string, { localUserId: string; expiresAt: number }>();
+
+async function verifySupabaseCloudToken(token: string): Promise<AuthTokenPayload | null> {
+  const supabaseUrl = process.env.SUPABASE_URL?.trim();
+  const supabaseAnon = process.env.SUPABASE_ANON_KEY?.trim();
+  if (!supabaseUrl || !supabaseAnon) return null;
+
+  // Never forward alg=none tokens
+  try {
+    const headerPart = token.split('.')[0];
+    if (headerPart) {
+      const hdr = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8'));
+      if (!hdr?.alg || String(hdr.alg).toLowerCase() === 'none') return null;
+    }
+  } catch {
+    return null;
+  }
+
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const cached = supabaseTokenCache.get(tokenHash);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { id: cached.localUserId } as AuthTokenPayload;
+  }
+
+  const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: { apikey: supabaseAnon, Authorization: `Bearer ${token}` }
+  });
+  if (!authRes.ok) return null;
+  const authUser = (await authRes.json()) as { id?: string };
+  if (!authUser?.id) return null;
+
+  const profRes = await fetch(
+    `${supabaseUrl}/rest/v1/users?auth_user_id=eq.${encodeURIComponent(authUser.id)}&select=id,badge_number,role`,
+    { headers: { apikey: supabaseAnon, Authorization: `Bearer ${token}` } }
+  );
+  if (!profRes.ok) return null;
+  const rows = (await profRes.json()) as Array<{ id: string; badge_number: string; role: UserRole }>;
+  const row = rows?.[0];
+  if (!row) return null;
+
+  // Match authoritative local SQLite user by id or badge_number
+  const localRow = db
+    .prepare('SELECT id FROM users WHERE id = ? OR LOWER(badge_number) = LOWER(?) LIMIT 1')
+    .get(row.id, row.badge_number) as { id: string } | undefined;
+  if (!localRow) return null;
+
+  supabaseTokenCache.set(tokenHash, {
+    localUserId: localRow.id,
+    expiresAt: Date.now() + 60_000
+  });
+  return { id: localRow.id } as AuthTokenPayload;
+}
+
+export async function authenticateJWT(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -161,8 +215,22 @@ export function authenticateJWT(req: AuthenticatedRequest, res: Response, next: 
     }
     req.user = resolved.user;
     req.isGatewayClient = false;
-    next();
+    return next();
   } catch {
+    try {
+      const cloudIdentity = await verifySupabaseCloudToken(token);
+      if (cloudIdentity) {
+        const resolved = resolveAuthoritativeUser(cloudIdentity);
+        if (!resolved.user) {
+          return res.status(resolved.errorStatus || 403).json({ error: resolved.errorMessage || 'Forbidden.' });
+        }
+        req.user = resolved.user;
+        req.isGatewayClient = false;
+        return next();
+      }
+    } catch {
+      // Fall through to 403
+    }
     return res.status(403).json({ error: 'Forbidden: Invalid or expired security token.' });
   }
 }

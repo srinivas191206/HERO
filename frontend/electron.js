@@ -106,11 +106,9 @@ function startOfflineStaticServer(outDir) {
 }
 
 function resolveNodeExecutable() {
-  if (!app.isPackaged) {
-    for (const candidate of ['/usr/local/bin/node', '/opt/homebrew/bin/node']) {
-      if (fs.existsSync(candidate)) {
-        return { cmd: candidate, isElectronNode: false };
-      }
+  for (const candidate of ['/usr/local/bin/node', '/opt/homebrew/bin/node']) {
+    if (fs.existsSync(candidate)) {
+      return { cmd: candidate, isElectronNode: false };
     }
   }
   return { cmd: process.execPath, isElectronNode: true };

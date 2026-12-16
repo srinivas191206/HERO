@@ -177,8 +177,9 @@ export function createCachedTileLayer(LeafletLib: typeof L, urlTemplate: string,
       const loadOnlineAndCache = () => {
         tile.onload = () => done(undefined, tile);
         tile.onerror = () => {
-          // Leave transparent so underlying offline vector / grid layer stays crisp
-          done(new Error('Tile unavailable offline'), tile);
+          // Hide broken image icon so underlying offline vector / grid layer stays crisp
+          tile.style.opacity = '0';
+          done(undefined, tile);
         };
         tile.src = tileUrl;
 
