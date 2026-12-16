@@ -280,10 +280,12 @@ public class HeroSmsRelayService extends Service {
                     }
 
                     // 2. State Cloud authenticated REST upsert (works over 4G/5G whenever admin session token is active)
-                    if (!conflictRejected && !acknowledged && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
+                    boolean cloudPushed = false;
+                    if (!conflictRejected && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
                         HttpAckResult restAck = pushToSupabaseAuthenticatedRest(cloudUrl, cloudAnonKey, cloudToken, payloadJson);
                         if (restAck.acknowledged) {
                             acknowledged = true;
+                            cloudPushed = true;
                             if (restAck.incidentId != null && !restAck.incidentId.isEmpty()) {
                                 ackIncidentId = restAck.incidentId;
                             }
@@ -292,8 +294,9 @@ public class HeroSmsRelayService extends Service {
                         }
                     }
 
-                    // 3. State Cloud public RPC fallback (ingest_safewalk_sos)
-                    if (!conflictRejected && !acknowledged && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
+                    // 3. State Cloud public RPC (ingest_safewalk_sos) — always mirror to State Cloud when internet is available
+                    // even if local LAN :5001 already acked, so Vercel /admin receives it immediately.
+                    if (!conflictRejected && !cloudPushed && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
                         HttpAckResult cloudAck = pushToSupabaseRpc(cloudUrl, cloudAnonKey, gatewayKey, payloadJson);
                         if (cloudAck.acknowledged) {
                             acknowledged = true;

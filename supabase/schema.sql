@@ -831,7 +831,9 @@ begin
 end;
 $$;
 
-grant usage on schema public to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-grant execute on function public.ingest_safewalk_sos(text, text, double precision, double precision, text, text, bigint, text, text, text, text, text, text) to anon, authenticated;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to authenticated, service_role;
+grant execute on function public.ingest_safewalk_sos(text, text, double precision, double precision, text, text, bigint, text, text, text, text, text, text) to anon, authenticated, service_role;
 

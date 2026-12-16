@@ -188,9 +188,9 @@ export function StateDashboardSection({
               No districts registered in database yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 sticky top-0 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
                     <th className="py-2.5 px-3 font-bold">District</th>
                     <th className="py-2.5 px-3 font-bold">Pressure</th>
