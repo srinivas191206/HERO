@@ -1298,12 +1298,20 @@ export default function RealLeafletMap({
             ))}
           </div>
           <div className="flex items-center gap-2 pt-1">
-            <a
-              href={`geo:${navigationTarget.lat},${navigationTarget.lng}?q=${navigationTarget.lat},${navigationTarget.lng}(${encodeURIComponent(navigationTarget.label)})`}
-              className="flex-1 py-1.5 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-black uppercase text-center"
+            <button
+              type="button"
+              onClick={() => {
+                if (mapRef.current && activeRoute.polyline.length > 0) {
+                  mapRef.current.fitBounds(L.latLngBounds(activeRoute.polyline as [number, number][]), {
+                    padding: [40, 40],
+                    maxZoom: 16
+                  });
+                }
+              }}
+              className="flex-1 py-1.5 px-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-black uppercase text-center cursor-pointer"
             >
-              Open Phone Offline GPS Maps
-            </a>
+              Focus Route on HERO Map
+            </button>
             {navigationTarget.phone && (
               <a
                 href={`tel:${navigationTarget.phone}`}
