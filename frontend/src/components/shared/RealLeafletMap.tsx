@@ -1301,8 +1301,8 @@ export default function RealLeafletMap({
             <button
               type="button"
               onClick={() => {
-                if (mapRef.current && activeRoute.polyline.length > 0) {
-                  mapRef.current.fitBounds(L.latLngBounds(activeRoute.polyline as [number, number][]), {
+                if (mapRef.current && activeRoute.points.length > 0) {
+                  mapRef.current.fitBounds(L.latLngBounds(activeRoute.points), {
                     padding: [40, 40],
                     maxZoom: 16
                   });
