@@ -665,6 +665,8 @@ declare
   v_existing public.incidents%rowtype;
   v_target_alert_id text := p_alert_id;
   v_district text;
+  v_city_id text;
+  v_station_id text;
   v_timeline jsonb;
   v_ping_count integer;
   v_call_attempts integer;
@@ -685,7 +687,7 @@ begin
 
   select * into v_existing from public.incidents where id = v_target_alert_id;
 
-  if not found and length(v_phone_tail) >= 7 and (v_target_alert_id like 'notif-%' or v_target_alert_id like 'sms-%' or v_target_alert_id like 'phone-%') then
+  if not found and length(v_phone_tail) >= 7 and (v_is_stop or v_target_alert_id like 'notif-%' or v_target_alert_id like 'sms-%' or v_target_alert_id like 'phone-%') then
     select * into v_existing
     from public.incidents
     where priority = 'P1'
@@ -699,12 +701,37 @@ begin
     end if;
   end if;
 
+  if p_lat is not null and p_lng is not null then
+    select id, city_id, district_id
+      into v_station_id, v_city_id, v_district
+    from public.police_stations
+    where bbox_xmin is not null and bbox_xmax is not null
+      and bbox_ymin is not null and bbox_ymax is not null
+      and p_lng between bbox_xmin and bbox_xmax
+      and p_lat between bbox_ymin and bbox_ymax
+    order by ((coalesce(lat, p_lat) - p_lat) * (coalesce(lat, p_lat) - p_lat) +
+              ((coalesce(lng, p_lng) - p_lng) * cos(radians(p_lat))) * ((coalesce(lng, p_lng) - p_lng) * cos(radians(p_lat)))) asc
+    limit 1;
+
+    if v_station_id is null then
+      select id, city_id, district_id
+        into v_station_id, v_city_id, v_district
+      from public.police_stations
+      where lat is not null and lng is not null
+        and abs(lat - p_lat) <= 0.25 and abs(lng - p_lng) <= 0.25
+      order by ((lat - p_lat) * (lat - p_lat) +
+                ((lng - p_lng) * cos(radians(p_lat))) * ((lng - p_lng) * cos(radians(p_lat)))) asc
+      limit 1;
+    end if;
+  end if;
+
   if p_district_id is not null and p_district_id <> '' then
     v_district := p_district_id;
-  elsif p_lat is not null and p_lng is not null then
+  elsif v_district is null and p_lat is not null and p_lng is not null then
     select id into v_district
     from public.districts
-    order by ((center_lat - p_lat) * (center_lat - p_lat) + (center_lng - p_lng) * (center_lng - p_lng)) asc
+    order by ((center_lat - p_lat) * (center_lat - p_lat) +
+              ((center_lng - p_lng) * cos(radians(p_lat))) * ((center_lng - p_lng) * cos(radians(p_lat)))) asc
     limit 1;
   end if;
   v_district := coalesce(v_district, v_existing.district_id, 'd_eluru');
@@ -735,12 +762,12 @@ begin
     );
 
     insert into public.incidents (
-      id, district_id, title, description, priority, status,
+      id, district_id, city_id, police_station_id, title, description, priority, status,
       location_lat, location_lng, reporter_id, assignee_id, timestamp, timeline,
       ping_count, call_attempts, verification_status, escalated_at
     )
     values (
-      v_target_alert_id, v_district,
+      v_target_alert_id, v_district, v_city_id, v_station_id,
       'SafeWalk SOS (' || upper(coalesce(p_trigger, 'manual')) || '): ' || coalesce(p_user_phone, 'anonymous'),
       coalesce(nullif(p_raw_message, ''), 'Receiver Mobile Relay [' || v_target_alert_id || '] from ' || coalesce(p_user_phone, 'anonymous')),
       'P1', v_inc_status,
@@ -805,6 +832,8 @@ begin
           location_lng = coalesce(p_lng, location_lng),
           description = coalesce(nullif(p_raw_message, ''), description),
           district_id = v_district,
+          city_id = coalesce(city_id, v_city_id),
+          police_station_id = coalesce(police_station_id, v_station_id),
           status = v_inc_status,
           timeline = v_timeline || jsonb_build_array(v_entry),
           ping_count = v_ping_count,
