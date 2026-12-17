@@ -855,18 +855,15 @@ export default function StateAdminPortal() {
               title="Statewide Situational Awareness Map (2D Radar)"
               subtitle="Live Andhra Pradesh Geospatial Overview (Districts, Jurisdictions, Incidents & Verified GPS Officers)"
               headerRight={
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelected3dDistrictName('');
-                    setPending3dFlyTo(null);
-                    setActiveTab('map3d');
-                  }}
+                <a
+                  href="/explorer-3d"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B1C3D] hover:bg-[#142D5C] text-white text-xs font-bold transition cursor-pointer"
                 >
                   <Globe2 className="w-3.5 h-3.5" />
                   View in 3D
-                </button>
+                </a>
               }
               className="h-[calc(100vh-165px)] min-h-[560px]"
             >
