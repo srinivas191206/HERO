@@ -74,7 +74,7 @@ const Contacts = () => {
         </div>
       </header>
 
-      <main className="overflow-y-auto px-4 py-6 space-y-6">
+      <main className="overflow-y-auto px-4 py-6 pb-24 space-y-6">
         {/* Add button or form */}
         {showForm ? (
           <form onSubmit={handleSubmit} className="glass-card rounded-[2.5rem] p-6 space-y-5 border-2 border-primary/10 shadow-premium">

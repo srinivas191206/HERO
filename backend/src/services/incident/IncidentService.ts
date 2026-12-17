@@ -895,14 +895,49 @@ export class IncidentService {
       );
 
       const created = this.getIncidentById(alertId)!;
-      if (resolvedStationId && resolvedStationName) {
+      if (!isStop && resolvedStationId && resolvedStationName) {
+        const availableOfficer = db.prepare(`
+          SELECT id, name
+          FROM users
+          WHERE police_station_id = ? AND role = 'officer' AND lower(status) IN ('available', 'patrolling', 'online')
+          ORDER BY last_heartbeat DESC
+          LIMIT 1
+        `).get(resolvedStationId) as { id: string; name: string } | undefined;
+
+        const autoAssigneeType = availableOfficer ? 'officer' : 'station';
+        const autoAssigneeId = availableOfficer ? availableOfficer.id : resolvedStationId;
+        const autoAssigneeName = availableOfficer ? availableOfficer.name : resolvedStationName;
+
+        db.prepare(`
+          INSERT OR IGNORE INTO dispatch_assignments (
+            id, incident_id, district_id, city_id, city_name, police_station_id, police_station_name,
+            assignee_type, assignee_id, assignee_name, assigned_by, assigned_by_role,
+            status, priority, notes, assigned_at, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'system_auto_router', 'state_admin', 'assigned', 'P1', ?, ?, ?)
+        `).run(
+          `asg_auto_${alertId}_${resolvedStationId}`,
+          alertId,
+          resolvedDistrictId,
+          resolvedCityId,
+          resolvedCityName,
+          resolvedStationId,
+          resolvedStationName,
+          autoAssigneeType,
+          autoAssigneeId,
+          autoAssigneeName,
+          `Auto-assigned by exact GPS coordinates to ${autoAssigneeName}`,
+          receivedAtMs,
+          receivedAtMs
+        );
+
         this.emitAutoDispatchBriefing(
           created,
           resolvedDistrictId,
           resolvedStationId,
           resolvedStationName,
           null,
-          'GPS coordinates auto-matched and pushed directly to District HQ & Police Station.'
+          'GPS coordinates auto-matched and auto-assigned directly to nearest Police Station & District HQ.'
         );
       }
       CloudSyncService.enqueue('incident', alertId, resolvedDistrictId, created);

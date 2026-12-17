@@ -403,8 +403,22 @@ create policy "scoped_audit_access" on public.audit_logs
     or (public.current_hero_role() = 'city_commander' and exists (select 1 from public.users u where u.id = audit_logs.user_id and u.city_id = public.current_hero_city_id()))
   );
 
--- Realtime publication for live State Command Center updates
-alter publication supabase_realtime add table public.districts, public.incidents, public.users;
+-- Realtime publication for live State Command Center updates (idempotent)
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array['districts', 'incidents', 'users', 'dispatch_assignments'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = tbl
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    end if;
+  end loop;
+end $$;
 
 -- Evidence Storage Bucket (Private)
 insert into storage.buckets (id, name, public)
@@ -439,9 +453,11 @@ create index if not exists idx_sb_messages_city on public.messages(city_id, time
 alter table public.police_stations enable row level security;
 alter table public.facilities enable row level security;
 
+drop policy if exists "state_admin_all_police_stations" on public.police_stations;
 create policy "state_admin_all_police_stations" on public.police_stations
   for all to authenticated using (public.is_state_admin()) with check (public.is_state_admin());
 
+drop policy if exists "state_admin_all_facilities" on public.facilities;
 create policy "state_admin_all_facilities" on public.facilities
   for all to authenticated using (public.is_state_admin()) with check (public.is_state_admin());
 alter table public.incidents add column if not exists escalated_at bigint;
@@ -660,13 +676,27 @@ security definer
 set search_path = public
 as $$
 declare
+  v_lat double precision := case
+    when p_lat is not null and p_lng is not null
+      and abs(p_lat) <= 90 and abs(p_lng) <= 180
+      and not (abs(p_lat) < 0.0001 and abs(p_lng) < 0.0001)
+    then p_lat else null end;
+  v_lng double precision := case
+    when p_lat is not null and p_lng is not null
+      and abs(p_lat) <= 90 and abs(p_lng) <= 180
+      and not (abs(p_lat) < 0.0001 and abs(p_lng) < 0.0001)
+    then p_lng else null end;
   v_ts bigint := coalesce(p_timestamp, (extract(epoch from now()) * 1000)::bigint);
   v_is_stop boolean := (p_status = 'stop');
   v_existing public.incidents%rowtype;
   v_target_alert_id text := p_alert_id;
   v_district text;
   v_city_id text;
+  v_city_name text;
   v_station_id text;
+  v_station_name text;
+  v_auto_officer_id text;
+  v_auto_officer_name text;
   v_timeline jsonb;
   v_ping_count integer;
   v_call_attempts integer;
@@ -701,37 +731,41 @@ begin
     end if;
   end if;
 
-  if p_lat is not null and p_lng is not null then
-    select id, city_id, district_id
-      into v_station_id, v_city_id, v_district
+  if v_lat is not null and v_lng is not null then
+    select id, name, city_id, district_id
+      into v_station_id, v_station_name, v_city_id, v_district
     from public.police_stations
     where bbox_xmin is not null and bbox_xmax is not null
       and bbox_ymin is not null and bbox_ymax is not null
-      and p_lng between bbox_xmin and bbox_xmax
-      and p_lat between bbox_ymin and bbox_ymax
-    order by ((coalesce(lat, p_lat) - p_lat) * (coalesce(lat, p_lat) - p_lat) +
-              ((coalesce(lng, p_lng) - p_lng) * cos(radians(p_lat))) * ((coalesce(lng, p_lng) - p_lng) * cos(radians(p_lat)))) asc
+      and v_lng between bbox_xmin and bbox_xmax
+      and v_lat between bbox_ymin and bbox_ymax
+    order by ((coalesce(lat, v_lat) - v_lat) * (coalesce(lat, v_lat) - v_lat) +
+              ((coalesce(lng, v_lng) - v_lng) * cos(radians(v_lat))) * ((coalesce(lng, v_lng) - v_lng) * cos(radians(v_lat)))) asc
     limit 1;
 
     if v_station_id is null then
-      select id, city_id, district_id
-        into v_station_id, v_city_id, v_district
+      select id, name, city_id, district_id
+        into v_station_id, v_station_name, v_city_id, v_district
       from public.police_stations
       where lat is not null and lng is not null
-        and abs(lat - p_lat) <= 0.25 and abs(lng - p_lng) <= 0.25
-      order by ((lat - p_lat) * (lat - p_lat) +
-                ((lng - p_lng) * cos(radians(p_lat))) * ((lng - p_lng) * cos(radians(p_lat)))) asc
+        and abs(lat - v_lat) <= 0.25 and abs(lng - v_lng) <= 0.25
+      order by ((lat - v_lat) * (lat - v_lat) +
+                ((lng - v_lng) * cos(radians(v_lat))) * ((lng - v_lng) * cos(radians(v_lat)))) asc
       limit 1;
     end if;
   end if;
 
+  if v_city_id is not null then
+    select name into v_city_name from public.cities where id = v_city_id limit 1;
+  end if;
+
   if p_district_id is not null and p_district_id <> '' then
     v_district := p_district_id;
-  elsif v_district is null and p_lat is not null and p_lng is not null then
+  elsif v_district is null and v_lat is not null and v_lng is not null then
     select id into v_district
     from public.districts
-    order by ((center_lat - p_lat) * (center_lat - p_lat) +
-              ((center_lng - p_lng) * cos(radians(p_lat))) * ((center_lng - p_lng) * cos(radians(p_lat)))) asc
+    order by ((center_lat - v_lat) * (center_lat - v_lat) +
+              ((center_lng - v_lng) * cos(radians(v_lat))) * ((center_lng - v_lng) * cos(radians(v_lat)))) asc
     limit 1;
   end if;
   v_district := coalesce(v_district, v_existing.district_id, 'd_eluru');
@@ -748,8 +782,8 @@ begin
 
     v_entry := jsonb_build_object(
       'timestamp', v_ts,
-      'lat', p_lat,
-      'lng', p_lng,
+      'lat', v_lat,
+      'lng', v_lng,
       'trigger', p_trigger,
       'userPhone', p_user_phone,
       'rawMessage', p_raw_message,
@@ -771,9 +805,38 @@ begin
       'SafeWalk SOS (' || upper(coalesce(p_trigger, 'manual')) || '): ' || coalesce(p_user_phone, 'anonymous'),
       coalesce(nullif(p_raw_message, ''), 'Receiver Mobile Relay [' || v_target_alert_id || '] from ' || coalesce(p_user_phone, 'anonymous')),
       'P1', v_inc_status,
-      p_lat, p_lng, coalesce(p_user_phone, 'anonymous'), null, v_ts, jsonb_build_array(v_entry),
+      v_lat, v_lng, coalesce(p_user_phone, 'anonymous'), null, v_ts, jsonb_build_array(v_entry),
       v_ping_count, v_call_attempts, v_ver_status, v_escalated_at
     );
+
+    if not v_is_stop and v_inc_status <> 'Closed' and v_station_id is not null then
+      select id, name into v_auto_officer_id, v_auto_officer_name
+      from public.users
+      where police_station_id = v_station_id
+        and role = 'officer'
+        and lower(status) in ('available', 'patrolling', 'online')
+      order by last_heartbeat desc nulls last
+      limit 1;
+
+      insert into public.dispatch_assignments (
+        id, incident_id, district_id, city_id, city_name,
+        police_station_id, police_station_name,
+        assignee_type, assignee_id, assignee_name,
+        assigned_by, assigned_by_role, status, priority, notes, assigned_at, updated_at
+      )
+      values (
+        'asg_auto_' || md5(v_target_alert_id || ':' || v_station_id),
+        v_target_alert_id, v_district, v_city_id, v_city_name,
+        v_station_id, v_station_name,
+        case when v_auto_officer_id is not null then 'officer' else 'station' end,
+        coalesce(v_auto_officer_id, v_station_id),
+        coalesce(v_auto_officer_name, v_station_name),
+        'system_auto_router', 'state_admin', 'assigned', 'P1',
+        'Auto-assigned from State Cloud by exact GPS coordinates',
+        v_ts, v_ts
+      )
+      on conflict (id) do nothing;
+    end if;
   else
     v_timeline := coalesce(v_existing.timeline, '[]'::jsonb);
     if p_idempotency_key is not null and p_idempotency_key <> '' then
@@ -807,8 +870,8 @@ begin
 
       v_entry := jsonb_build_object(
         'timestamp', v_ts,
-        'lat', coalesce(p_lat, v_existing.location_lat),
-        'lng', coalesce(p_lng, v_existing.location_lng),
+        'lat', coalesce(v_lat, v_existing.location_lat),
+        'lng', coalesce(v_lng, v_existing.location_lng),
         'trigger', p_trigger,
         'userPhone', coalesce(nullif(p_user_phone, 'anonymous'), v_existing.reporter_id),
         'rawMessage', p_raw_message,

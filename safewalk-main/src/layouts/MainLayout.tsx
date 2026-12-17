@@ -36,15 +36,15 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     }, [showNavBar]);
 
     return (
-        <div className="flex flex-col h-full relative">
-            <main className={`flex-1 overflow-y-auto ${showNavBar ? 'pb-20' : ''}`}>
+        <div className="flex flex-col h-[100dvh] w-full overflow-hidden bg-background">
+            <main className="flex-1 min-h-0 overflow-y-auto">
                 {children}
             </main>
 
             {showNavBar && (
-                <nav className="fixed bottom-0 left-0 right-0 z-[100]">
+                <div className="shrink-0 z-30">
                     <NavBar />
-                </nav>
+                </div>
             )}
         </div>
     );

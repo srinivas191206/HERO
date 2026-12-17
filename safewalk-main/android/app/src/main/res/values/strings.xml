@@ -4,4 +4,5 @@
     <string name="title_activity_main">SafeWalk HERO</string>
     <string name="package_name">com.safewalk.hero</string>
     <string name="custom_url_scheme">com.safewalk.hero</string>
+    <string name="accessibility_service_description">Detects 3 rapid Volume button presses to activate SafeWalk HERO emergency SOS even when screen is locked or turned off.</string>
 </resources>

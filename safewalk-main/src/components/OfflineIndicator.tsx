@@ -2,10 +2,12 @@ import { WifiOff, Clock, Send } from 'lucide-react';
 
 interface OfflineIndicatorProps {
   pendingCount: number;
+  isOnline?: boolean;
 }
 
-export const OfflineIndicator = ({ pendingCount }: OfflineIndicatorProps) => {
-  if (pendingCount === 0) return null;
+export const OfflineIndicator = ({ pendingCount, isOnline = true }: OfflineIndicatorProps) => {
+  if (pendingCount === 0 && isOnline) return null;
+  if (isOnline && pendingCount > 0) return null;
 
   return (
     <div className="fixed bottom-24 left-4 right-4 z-40">
@@ -18,7 +20,9 @@ export const OfflineIndicator = ({ pendingCount }: OfflineIndicatorProps) => {
             No network connection
           </p>
           <p className="text-xs text-muted-foreground">
-            {pendingCount} alert{pendingCount > 1 ? 's' : ''} queued. Will send automatically when online.
+            {pendingCount > 0
+              ? `${pendingCount} alert${pendingCount > 1 ? 's' : ''} queued. SMS relay remains active.`
+              : 'Offline mode active — SOS will dispatch via native SMS.'}
           </p>
         </div>
         <div className="flex items-center gap-1">

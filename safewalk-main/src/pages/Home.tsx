@@ -10,9 +10,11 @@ import { useLocation, type LocationStatus } from '@/hooks/useLocation';
 import { useEmergencyContacts } from '@/hooks/useEmergencyContacts';
 import { useSensors } from '@/hooks/useSensors';
 import SosSms from '@/plugins/SosSmsPlugin';
+import DualMedia from '@/plugins/DualMediaPlugin';
+import VolumeSos from '@/plugins/VolumeSosPlugin';
 import type { EmergencyTrigger, EmergencyEvent, SafeWalkDeliveryState } from '@/types/emergency';
 import { toast } from 'sonner';
-import { Users, Radio, Battery, Gauge, ShieldCheck, Square, RefreshCw } from 'lucide-react';
+import { Users, Radio, Battery, Gauge, ShieldCheck, Square, RefreshCw, CheckCircle2, Settings as SettingsIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Geolocation } from '@capacitor/geolocation';
 import { getHeroGatewayNumber } from '@/config/heroConfig';
@@ -52,7 +54,9 @@ const Home = () => {
   const [guardianActive, setGuardianActive] = useState(false);
   const [showCountdown, setShowCountdown] = useState(false);
   const [currentTrigger, setCurrentTrigger] = useState<EmergencyTrigger>('manual');
-  const [isSending, setIsSending] = useState(false); // Prevent duplicate initial dispatches
+  const [isSending, setIsSending] = useState(false);
+  const [volumeSosEnabled, setVolumeSosEnabled] = useState(false);
+  const [deviceModel, setDeviceModel] = useState('ANDROID'); // Prevent duplicate initial dispatches
   const [activeSos, setActiveSos] = useState<ActiveSosSession | null>(() => {
     try {
       const saved = localStorage.getItem(ACTIVE_SOS_STORAGE_KEY);
@@ -416,17 +420,43 @@ const Home = () => {
 
             const history = JSON.parse(localStorage.getItem('guardian_sos_history') || '[]');
             const updatedHistory = history.map((e: EmergencyEvent) =>
-              e.id === alertId ? { ...e, recordingPath: fileRes.uri } : e
+              e.id === alertId ? { ...e, recordingPath: fileRes.uri, audioDurationSec: 10 } : e
             );
             localStorage.setItem('guardian_sos_history', JSON.stringify(updatedHistory));
           } catch (e) {
             console.error('Failed to save voice evidence:', e);
           }
-        }, 60000);
+        }, 10000);
       }
     } catch (e) {
       console.error('Voice recording failed to start:', e);
     }
+
+    // Start 5s Front + 5s Back camera capture (simultaneous where supported, sequential fallback)
+    DualMedia.captureDualEvidence({ alertId, durationMs: 5000 })
+      .then((res) => {
+        try {
+          const history = JSON.parse(localStorage.getItem('guardian_sos_history') || '[]');
+          const updatedHistory = history.map((e: EmergencyEvent) =>
+            e.id === alertId
+              ? {
+                  ...e,
+                  videoPaths: {
+                    front: res.frontPath,
+                    back: res.backPath,
+                    mode: res.mode,
+                  },
+                }
+              : e
+          );
+          localStorage.setItem('guardian_sos_history', JSON.stringify(updatedHistory));
+        } catch (err) {
+          console.error('Failed to persist dual video evidence:', err);
+        }
+      })
+      .catch((e) => {
+        console.warn('Dual camera capture skipped/unavailable:', e);
+      });
 
     const capturedNowMs = Date.now();
     const unixTimestamp = Math.floor(capturedNowMs / 1000);
@@ -590,6 +620,59 @@ const Home = () => {
       setIsSending(false);
     }
   }, [currentTrigger, latitude, longitude, accuracy, locationStatus, isOnline, getGoogleMapsLink, upsertQueueItem, contacts, isSending]);
+
+  const handleCountdownCompleteRef = useRef(handleCountdownComplete);
+  useEffect(() => {
+    handleCountdownCompleteRef.current = handleCountdownComplete;
+  }, [handleCountdownComplete]);
+
+  useEffect(() => {
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+
+    const refreshVolumeSosState = async () => {
+      try {
+        const status = await VolumeSos.isAccessibilityEnabled();
+        setVolumeSosEnabled(Boolean(status.enabled));
+        if (status.model) setDeviceModel(status.model.toUpperCase());
+        const pending = await VolumeSos.consumePendingSosTrigger();
+        if (pending?.triggered && !activeSos && !isSending) {
+          toast.warning('3x Volume SOS activated!');
+          void handleCountdownCompleteRef.current();
+        }
+      } catch {
+        // Web browser fallback
+      }
+    };
+
+    void refreshVolumeSosState();
+
+    VolumeSos.addListener('volumeSosTriggered', () => {
+      if (!activeSos && !isSending) {
+        toast.warning('3x Volume SOS activated!');
+        void handleCountdownCompleteRef.current();
+      }
+    })
+      .then(h => {
+        listenerHandle = h;
+      })
+      .catch(() => {});
+
+    App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) {
+        void refreshVolumeSosState();
+      }
+    })
+      .then(h => {
+        appStateHandle = h;
+      })
+      .catch(() => {});
+
+    return () => {
+      void listenerHandle?.remove();
+      void appStateHandle?.remove();
+    };
+  }, [activeSos, isSending]);
 
   const handleManualRetryDelivery = useCallback(async () => {
     if (!activeSos) return;
@@ -773,7 +856,7 @@ const Home = () => {
       </header>
 
       {/* Main content */}
-      <main className="flex flex-col items-center justify-center p-6 space-y-8 overflow-y-auto">
+      <main className="flex flex-col items-center justify-center p-6 pb-28 space-y-8 overflow-y-auto">
         <div
           className={`fixed inset-0 bg-primary/5 transition-opacity duration-700 pointer-events-none ${
             guardianActive || activeSos ? 'opacity-100' : 'opacity-0'
@@ -910,6 +993,38 @@ const Home = () => {
                 </div>
               </div>
 
+              {/* Volume Button 3x Screen-Off SOS Card */}
+              <div className="glass-card rounded-[2.2rem] p-5 border border-primary/10 space-y-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center font-black text-sm shrink-0">
+                    3x
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-foreground">
+                      Volume Button SOS
+                    </h3>
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      Press Volume 3 times rapidly anytime
+                    </p>
+                  </div>
+                </div>
+                {volumeSosEnabled ? (
+                  <div className="w-full py-2.5 px-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Screen-Off Active ({deviceModel})
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => VolumeSos.openAccessibilitySettings().catch(() => toast.error('Open Settings > Accessibility > Installed apps > SafeWalk HERO'))}
+                    className="w-full py-2.5 px-4 rounded-2xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/20 text-blue-700 text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-2 transition"
+                  >
+                    <SettingsIcon className="w-4 h-4" />
+                    Enable for Screen-Off ({deviceModel})
+                  </button>
+                )}
+              </div>
+
               {!isOnline && (
                 <div className="glass-card rounded-[2.2rem] p-5 flex items-center gap-4 border-destructive/20 animate-pulse">
                   <div className="w-14 h-14 rounded-2xl bg-destructive/10 flex items-center justify-center border border-destructive/20">
@@ -928,7 +1043,7 @@ const Home = () => {
         </div>
       </main>
 
-      <OfflineIndicator pendingCount={pendingCount} />
+      <OfflineIndicator pendingCount={pendingCount} isOnline={isOnline} />
       <CountdownModal
         isOpen={showCountdown}
         onCancel={handleCountdownCancel}

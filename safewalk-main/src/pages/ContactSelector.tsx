@@ -33,7 +33,8 @@ const ContactSelector = () => {
             const query = searchQuery.toLowerCase();
             setFilteredContacts(
                 phoneContacts.filter(contact =>
-                    contact.displayName.toLowerCase().includes(query)
+                    contact.displayName.toLowerCase().includes(query) ||
+                    contact.phoneNumbers.some(p => p.number.toLowerCase().includes(query))
                 )
             );
         }
@@ -43,8 +44,11 @@ const ContactSelector = () => {
         try {
             setLoading(true);
 
-            // Request permission
-            const perm = await PhoneContacts.requestPermissions();
+            // Check & request permission
+            let perm = await PhoneContacts.checkPermissions();
+            if (perm.contacts !== 'granted') {
+                perm = await PhoneContacts.requestPermissions();
+            }
             if (perm.contacts !== 'granted') {
                 toast.error('Contact permission denied');
                 navigate('/contacts');
@@ -62,12 +66,23 @@ const ContactSelector = () => {
             if (result && result.contacts) {
                 // Filter contacts that have phone numbers
                 const contactsWithPhones = result.contacts
-                    .filter((c: any) => c.phones && c.phones.length > 0)
-                    .map((c: any) => ({
-                        contactId: c.contactId,
-                        displayName: c.displayName || c.givenName || 'Unknown',
-                        phoneNumbers: c.phones.map((p: any) => ({ number: p.number }))
-                    }))
+                    .filter((c: any) => c.phones && c.phones.length > 0 && c.phones.some((p: any) => Boolean(p?.number)))
+                    .map((c: any) => {
+                        const resolvedName =
+                            c.name?.display ||
+                            [c.name?.given, c.name?.middle, c.name?.family].filter(Boolean).join(' ').trim() ||
+                            c.displayName ||
+                            c.givenName ||
+                            c.phones?.[0]?.number ||
+                            'Unknown';
+                        return {
+                            contactId: c.contactId,
+                            displayName: resolvedName,
+                            phoneNumbers: c.phones
+                                .filter((p: any) => Boolean(p?.number))
+                                .map((p: any) => ({ number: String(p.number) }))
+                        };
+                    })
                     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
                 setPhoneContacts(contactsWithPhones);
@@ -176,21 +191,34 @@ const ContactSelector = () => {
         <div className="flex flex-col bg-background min-h-full">
             {/* Header */}
             <header className="px-5 pt-6 pb-4 border-b border-border/10 bg-background/60 backdrop-blur-xl sticky top-0 z-50">
-                <div className="flex items-center gap-4 mb-4">
-                    <button
-                        onClick={() => navigate('/contacts')}
-                        className="p-2 -ml-2 rounded-xl hover:bg-secondary/50 transition-colors"
-                    >
-                        <ArrowLeft className="w-6 h-6" />
-                    </button>
-                    <div>
-                        <h1 className="text-xl font-black text-foreground tracking-tight">
-                            Select Contacts
-                        </h1>
-                        <p className="text-[9px] text-muted-foreground font-extrabold uppercase tracking-widest">
-                            {selectedContacts.size} SELECTED
-                        </p>
+                <div className="flex items-center justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-4">
+                        <button
+                            onClick={() => navigate('/contacts')}
+                            className="p-2 -ml-2 rounded-xl hover:bg-secondary/50 transition-colors"
+                        >
+                            <ArrowLeft className="w-6 h-6" />
+                        </button>
+                        <div>
+                            <h1 className="text-xl font-black text-foreground tracking-tight">
+                                Select Contacts
+                            </h1>
+                            <p className="text-[9px] text-muted-foreground font-extrabold uppercase tracking-widest">
+                                {selectedContacts.size} SELECTED
+                            </p>
+                        </div>
                     </div>
+                    {selectedContacts.size > 0 && (
+                        <Button
+                            type="button"
+                            onClick={handleAddSelected}
+                            size="sm"
+                            className="rounded-full px-4 font-black text-xs uppercase tracking-wider shrink-0"
+                        >
+                            <UserPlus className="w-3.5 h-3.5 mr-1.5" />
+                            Add ({selectedContacts.size})
+                        </Button>
+                    )}
                 </div>
 
                 {/* Search Bar */}

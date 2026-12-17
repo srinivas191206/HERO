@@ -33,11 +33,9 @@ import { TacticalMap } from '../../components/shared/TacticalMap';
 import { Hero3DGisView, FlyTo3DTarget } from '../../components/shared/Hero3DGisView';
 import { IntelligenceModuleRenderer } from '../../components/intelligence/IntelligenceModuleRenderer';
 import { StateDashboardSection } from '../../components/admin/StateDashboardSection';
-import { StateDistrictOversightSection } from '../../components/admin/StateDistrictOversightSection';
+import { StateDistrictCommandIntelligenceSection } from '../../components/admin/StateDistrictCommandIntelligenceSection';
 import { StateEscalationsSection } from '../../components/admin/StateEscalationsSection';
-import { StateIntelligenceSection } from '../../components/admin/StateIntelligenceSection';
-import { StateResourceOverviewSection } from '../../components/admin/StateResourceOverviewSection';
-import { StateGovernanceSection } from '../../components/admin/StateGovernanceSection';
+import { StateResourcesGovernanceWorkspace } from '../../components/admin/StateResourcesGovernanceWorkspace';
 import {
   getEnabledIntelligenceModules,
   IntelligenceModuleId
@@ -100,8 +98,6 @@ export default function StateAdminPortal() {
   const { isOnline, activeAlerts, clearAlerts } = useApp();
 
   const [activeTab, setActiveTab] = useState<StateTab>('overview');
-  const [districtSubTab, setDistrictSubTab] = useState<'oversight' | 'intelligence'>('oversight');
-  const [governanceSubTab, setGovernanceSubTab] = useState<'resources' | 'admin'>('resources');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [onlineOnlyBlocked, setOnlineOnlyBlocked] = useState<boolean>(false);
 
@@ -614,7 +610,7 @@ export default function StateAdminPortal() {
             </span>
             {[
               { id: 'overview' as const, label: 'State Dashboard', icon: Building2 },
-              { id: 'districts' as const, label: 'District & Intelligence', icon: Eye },
+              { id: 'districts' as const, label: 'District Command & Intelligence', icon: Eye },
               {
                 id: 'escalations' as const,
                 label: 'State Escalations',
@@ -744,49 +740,18 @@ export default function StateAdminPortal() {
           )}
 
           {activeTab === 'districts' && (
-            <div className="space-y-4">
-              <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setDistrictSubTab('oversight')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    districtSubTab === 'oversight'
-                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  District Oversight
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDistrictSubTab('intelligence')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    districtSubTab === 'intelligence'
-                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Incident Intelligence
-                </button>
-              </div>
-              {districtSubTab === 'oversight' ? (
-                <StateDistrictOversightSection
-                  token={token}
-                  districts={districts}
-                  districtSummaries={commandSummary?.districtSummaries || []}
-                  selectedDistrictId={selectedOversightDistrictId}
-                  onSelectDistrictId={id => setSelectedOversightDistrictId(id)}
-                  onExportBundle={handleExportBundle}
-                  exportingDistrictId={exportingDistrictId}
-                />
-              ) : (
-                <StateIntelligenceSection
-                  token={token}
-                  districts={districts}
-                  refreshKey={refreshTick}
-                />
-              )}
-            </div>
+            <StateDistrictCommandIntelligenceSection
+              token={token}
+              districts={districts}
+              commandSummary={commandSummary}
+              selectedDistrictId={selectedOversightDistrictId}
+              onSelectDistrictId={id => setSelectedOversightDistrictId(id)}
+              onExportBundle={handleExportBundle}
+              exportingDistrictId={exportingDistrictId}
+              onOpenEscalations={() => setActiveTab('escalations')}
+              onRefreshState={() => fetchOverview(false)}
+              refreshKey={refreshTick}
+            />
           )}
 
           {activeTab === 'escalations' && (
@@ -799,55 +764,23 @@ export default function StateAdminPortal() {
           )}
 
           {activeTab === 'governance' && (
-            <div className="space-y-4">
-              <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setGovernanceSubTab('resources')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    governanceSubTab === 'resources'
-                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Resource Overview
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGovernanceSubTab('admin')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    governanceSubTab === 'admin'
-                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Administration &amp; Governance
-                </button>
-              </div>
-              {governanceSubTab === 'resources' ? (
-                <StateResourceOverviewSection
-                  token={token}
-                  districtFacilityRows={districtFacilityRows}
-                  refreshKey={refreshTick}
-                />
-              ) : (
-                <StateGovernanceSection
-                  token={token}
-                  currentUserId={user.id}
-                  authMode={authMode}
-                  backendUrl={getBackendUrl()}
-                  districts={districts}
-                  cities={commandSummary?.cities || []}
-                  officers={stateOfficers}
-                  mappedStations={commandSummary?.overview.mappedStations || 0}
-                  unmappedStations={commandSummary?.overview.unmappedStations || 0}
-                  onRefreshState={() => fetchOverview(false)}
-                  onInspectDistrict={inspectDistrictInStatePortal}
-                  onExportBundle={handleExportBundle}
-                  onReturnToDashboard={() => setActiveTab('overview')}
-                />
-              )}
-            </div>
+            <StateResourcesGovernanceWorkspace
+              token={token}
+              currentUserId={user.id}
+              authMode={authMode}
+              backendUrl={getBackendUrl()}
+              districts={districts}
+              cities={commandSummary?.cities || []}
+              officers={stateOfficers}
+              districtFacilityRows={districtFacilityRows}
+              mappedStations={commandSummary?.overview.mappedStations || 0}
+              unmappedStations={commandSummary?.overview.unmappedStations || 0}
+              refreshKey={refreshTick}
+              onRefreshState={() => fetchOverview(false)}
+              onInspectDistrict={inspectDistrictInStatePortal}
+              onExportBundle={handleExportBundle}
+              onReturnToDashboard={() => setActiveTab('overview')}
+            />
           )}
 
           {activeTab === 'map' && (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Clock, MapPin, CheckCircle, XCircle, AlertTriangle, Car, Mic, Siren, Play, Pause, FileText, ChevronDown, ChevronUp, Trash2, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Clock, MapPin, CheckCircle, XCircle, AlertTriangle, Car, Mic, Siren, Play, Pause, FileText, ChevronDown, ChevronUp, Trash2, ShieldAlert, Video, Volume2, X, User, Globe } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import type { EmergencyTrigger, EmergencyEvent } from '@/types/emergency';
@@ -27,6 +28,27 @@ const History = () => {
   const [audioObject, setAudioObject] = useState<HTMLAudioElement | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [remoteLoadError, setRemoteLoadError] = useState<string | null>(null);
+  const [activeVideoModal, setActiveVideoModal] = useState<{
+    backUrl?: string;
+    frontUrl?: string;
+    mode?: string;
+  } | null>(null);
+  const [activeCamTab, setActiveCamTab] = useState<'front' | 'back'>('front');
+
+  const openDualVideo = (videoPaths?: { front?: string; back?: string; mode?: string }) => {
+    if (!videoPaths?.back && !videoPaths?.front) {
+      toast.error('No dual video evidence saved for this event');
+      return;
+    }
+    const frontUrl = videoPaths.front ? `${Capacitor.convertFileSrc(videoPaths.front)}#t=0.1` : undefined;
+    const backUrl = videoPaths.back ? `${Capacitor.convertFileSrc(videoPaths.back)}#t=0.1` : undefined;
+    setActiveCamTab(frontUrl ? 'front' : 'back');
+    setActiveVideoModal({
+      backUrl,
+      frontUrl,
+      mode: videoPaths.mode,
+    });
+  };
 
   const deleteEvent = (id: string) => {
     const updated = events.filter(e => e.id !== id);
@@ -211,7 +233,7 @@ const History = () => {
             <p className="text-xs font-black text-muted-foreground uppercase tracking-widest">Accessing Logs...</p>
           </div>
         ) : (
-          <div className="space-y-4 pb-12">
+          <div className="space-y-4 pb-24">
             {events.map((event) => {
               const trigger = triggerLabels[event.trigger] || triggerLabels.manual;
               const status = statusConfig[event.status] || statusConfig.sent;
@@ -262,44 +284,67 @@ const History = () => {
                     </div>
 
                     {/* Quick Access Actions */}
-                    <div className="flex gap-2">
-                      {event.recordingPath && (
-                        <button
-                          onClick={() => playRecording(event.id, event.recordingPath!)}
-                          className={`flex-1 flex items-center justify-center gap-2 py-3 border rounded-2xl transition-all ${playingId === event.id
-                            ? 'bg-primary text-white border-primary shadow-glow-red'
-                            : 'bg-primary/10 hover:bg-primary/20 border-primary/20 text-primary'
-                            }`}
-                        >
-                          {playingId === event.id ? (
-                            <>
-                              <Pause className="w-4 h-4 fill-white" />
-                              <span className="text-[10px] font-black uppercase tracking-widest">Pause</span>
-                            </>
-                          ) : (
-                            <>
-                              <Play className="w-4 h-4 fill-primary" />
-                              <span className="text-[10px] font-black uppercase tracking-widest">Play Evidence</span>
-                            </>
+                    <div className="space-y-2">
+                      {(event.recordingPath || event.videoPaths?.back || event.videoPaths?.front) && (
+                        <div className="grid grid-cols-2 gap-2">
+                          {event.recordingPath && (
+                            <button
+                              type="button"
+                              onClick={() => playRecording(event.id, event.recordingPath!)}
+                              className={`flex items-center justify-center gap-1.5 py-2.5 px-3 border rounded-2xl transition-all ${
+                                playingId === event.id
+                                  ? 'bg-primary text-white border-primary shadow-glow-red'
+                                  : 'bg-primary/10 hover:bg-primary/20 border-primary/20 text-primary'
+                              }`}
+                            >
+                              {playingId === event.id ? (
+                                <>
+                                  <Pause className="w-3.5 h-3.5 fill-white shrink-0" />
+                                  <span className="text-[10px] font-black uppercase tracking-wider">Pause</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="text-[10px] font-black uppercase tracking-wider">
+                                    Audio ({event.audioDurationSec || 10}s)
+                                  </span>
+                                </>
+                              )}
+                            </button>
                           )}
-                        </button>
+                          {(event.videoPaths?.back || event.videoPaths?.front) && (
+                            <button
+                              type="button"
+                              onClick={() => openDualVideo(event.videoPaths)}
+                              className="flex items-center justify-center gap-1.5 py-2.5 px-3 bg-primary/10 hover:bg-primary/20 border border-primary/20 text-primary rounded-2xl transition-all"
+                            >
+                              <Video className="w-3.5 h-3.5 shrink-0" />
+                              <span className="text-[10px] font-black uppercase tracking-wider">
+                                Dual Video (10s)
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       )}
-                      <button
-                        onClick={() => setExpandedId(isExpanded ? null : event.id)}
-                        className="flex-1 flex items-center justify-center gap-2 py-3 bg-secondary/50 hover:bg-secondary border border-white/5 rounded-2xl transition-all"
-                      >
-                        <FileText className="w-4 h-4 text-foreground" />
-                        <span className="text-[10px] font-black uppercase tracking-widest text-foreground">Logs</span>
-                        {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete log ${event.id}`}
-                        onClick={() => deleteEvent(event.id)}
-                        className="w-12 flex items-center justify-center bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/10 rounded-2xl transition-all"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : event.id)}
+                          className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-secondary/50 hover:bg-secondary border border-white/5 rounded-2xl transition-all"
+                        >
+                          <FileText className="w-4 h-4 text-foreground" />
+                          <span className="text-[10px] font-black uppercase tracking-widest text-foreground">Logs</span>
+                          {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete log ${event.id}`}
+                          onClick={() => deleteEvent(event.id)}
+                          className="w-11 h-10 flex items-center justify-center bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/10 rounded-2xl transition-all shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Collapsible Logs Section */}
@@ -345,6 +390,99 @@ const History = () => {
           </div>
         )}
       </div>
+
+      {activeVideoModal && (() => {
+        const currentUrl = activeCamTab === 'front' ? activeVideoModal.frontUrl : activeVideoModal.backUrl;
+        return (
+          <div className="fixed inset-0 z-[200] bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white text-slate-900 rounded-3xl p-4 space-y-4 shadow-2xl border border-slate-200">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Video className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900 leading-tight">
+                      Incident Video Evidence
+                    </h3>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {activeCamTab === 'front' ? 'FRONT ANGLE (USER/FACE)' : 'BACK ANGLE (SURROUNDINGS)'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close video player"
+                  onClick={() => setActiveVideoModal(null)}
+                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100">
+                <button
+                  type="button"
+                  disabled={!activeVideoModal.frontUrl}
+                  onClick={() => setActiveCamTab('front')}
+                  className={`py-2 px-2 rounded-xl text-[11px] font-black uppercase flex items-center justify-center gap-1.5 transition ${
+                    activeCamTab === 'front'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 disabled:opacity-40'
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5 text-blue-600" />
+                  Front Camera {activeVideoModal.frontUrl ? '✓' : ''}
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeVideoModal.backUrl}
+                  onClick={() => setActiveCamTab('back')}
+                  className={`py-2 px-2 rounded-xl text-[11px] font-black uppercase flex items-center justify-center gap-1.5 transition ${
+                    activeCamTab === 'back'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 disabled:opacity-40'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5 text-sky-600" />
+                  Back Camera {activeVideoModal.backUrl ? '✓' : ''}
+                </button>
+              </div>
+
+              <div className="rounded-2xl overflow-hidden bg-black">
+                {currentUrl ? (
+                  <video
+                    key={currentUrl}
+                    src={currentUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    preload="metadata"
+                    className="w-full max-h-72 object-contain"
+                  />
+                ) : (
+                  <div className="py-16 text-center text-xs text-slate-400">
+                    Camera clip unavailable
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] font-semibold text-slate-400">
+                  Stored on device ({activeVideoModal.mode || 'local'})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveVideoModal(null)}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+                >
+                  Close Video
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

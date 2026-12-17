@@ -52,6 +52,12 @@ export interface EmergencyEvent {
   offlineQueued: boolean;
   message: string;
   recordingPath?: string;
+  audioDurationSec?: number;
+  videoPaths?: {
+    front?: string;
+    back?: string;
+    mode?: 'concurrent' | 'sequential';
+  };
   logEntries?: LogEntry[];
 }
 

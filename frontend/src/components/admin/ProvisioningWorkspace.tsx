@@ -47,6 +47,7 @@ interface ProvisioningWorkspaceProps {
   onOpenDistrictHub: (districtId: string) => void;
   onExportBundle: (district: DistrictSummary) => Promise<void> | void;
   onReturnToHub: () => void;
+  sectionMode?: 'both' | 'district' | 'personnel';
 }
 
 const getErrMsg = (err: unknown, fallback: string): string =>
@@ -61,7 +62,8 @@ export const ProvisioningWorkspace: React.FC<ProvisioningWorkspaceProps> = ({
   onRefreshState,
   onOpenDistrictHub,
   onExportBundle,
-  onReturnToHub
+  onReturnToHub,
+  sectionMode = 'both'
 }) => {
   // Left Panel — Create Disaster Response District state
   const [selectedPresetDistrict, setSelectedPresetDistrict] = useState<string>('');
@@ -651,9 +653,10 @@ export const ProvisioningWorkspace: React.FC<ProvisioningWorkspaceProps> = ({
         </section>
       )}
 
-      {/* MAIN TWO-COLUMN PROVISIONING WORKSPACE */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+      {/* MAIN PROVISIONING WORKSPACE */}
+      <div className={sectionMode === 'both' ? 'grid grid-cols-1 lg:grid-cols-2 gap-5 items-start' : 'max-w-3xl space-y-5'}>
         {/* LEFT PANEL: CREATE DISASTER RESPONSE DISTRICT */}
+        {sectionMode !== 'personnel' && (
         <section
           aria-label="Create Disaster Response District"
           className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5"
@@ -904,8 +907,10 @@ export const ProvisioningWorkspace: React.FC<ProvisioningWorkspaceProps> = ({
             </button>
           </form>
         </section>
+        )}
 
         {/* RIGHT PANEL: ASSIGN DISTRICT PERSONNEL */}
+        {sectionMode !== 'district' && (
         <section
           aria-label="Assign District Personnel"
           className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5"
@@ -1233,6 +1238,7 @@ export const ProvisioningWorkspace: React.FC<ProvisioningWorkspaceProps> = ({
             </form>
           )}
         </section>
+        )}
       </div>
 
       {/* Confirmation Summary Native Modal before Creating District */}

@@ -36,6 +36,7 @@ interface StateGovernanceSectionProps {
   onInspectDistrict: (districtId: string) => void;
   onExportBundle: (district: DistrictSummary) => Promise<void> | void;
   onReturnToDashboard: () => void;
+  forcedSection?: 'district_provisioning' | 'personnel_deployment' | 'user_access_governance' | 'statewide_audit';
 }
 
 type GovernanceTab = 'provisioning' | 'users' | 'hierarchy' | 'audit';
@@ -53,7 +54,8 @@ export function StateGovernanceSection({
   onRefreshState,
   onInspectDistrict,
   onExportBundle,
-  onReturnToDashboard
+  onReturnToDashboard,
+  forcedSection
 }: StateGovernanceSectionProps) {
   const [subTab, setSubTab] = useState<GovernanceTab>('provisioning');
 
@@ -99,12 +101,16 @@ export function StateGovernanceSection({
   }, [token, auditDistFilter, auditSearch]);
 
   useEffect(() => {
-    if (subTab === 'users') void loadUsers();
-  }, [subTab, loadUsers]);
+    if (forcedSection === 'user_access_governance' || (!forcedSection && subTab === 'users')) {
+      void loadUsers();
+    }
+  }, [forcedSection, subTab, loadUsers]);
 
   useEffect(() => {
-    if (subTab === 'audit') void loadAudits();
-  }, [subTab, loadAudits]);
+    if (forcedSection === 'statewide_audit' || (!forcedSection && subTab === 'audit')) {
+      void loadAudits();
+    }
+  }, [forcedSection, subTab, loadAudits]);
 
   const handleSaveUserEdit = async () => {
     if (!token || !editingUser) return;
@@ -126,8 +132,14 @@ export function StateGovernanceSection({
     }
   };
 
+  const showProvisioning = forcedSection === 'district_provisioning' || forcedSection === 'personnel_deployment' || (!forcedSection && subTab === 'provisioning');
+  const showUsers = forcedSection === 'user_access_governance' || (!forcedSection && subTab === 'users');
+  const showHierarchy = forcedSection === 'user_access_governance' || (!forcedSection && subTab === 'hierarchy');
+  const showAudit = forcedSection === 'statewide_audit' || (!forcedSection && subTab === 'audit');
+
   return (
     <div className="space-y-4">
+      {!forcedSection && (
       <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap gap-2 shadow-xs">
         {(
           [
@@ -160,6 +172,7 @@ export function StateGovernanceSection({
           );
         })}
       </div>
+      )}
 
       {feedback && (
         <div className="px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs text-emerald-900 flex items-center gap-2">
@@ -175,7 +188,7 @@ export function StateGovernanceSection({
         </div>
       )}
 
-      {subTab === 'provisioning' ? (
+      {showProvisioning && (
         <ProvisioningWorkspace
           districts={districts}
           officers={officers}
@@ -186,8 +199,16 @@ export function StateGovernanceSection({
           onOpenDistrictHub={onInspectDistrict}
           onExportBundle={onExportBundle}
           onReturnToHub={onReturnToDashboard}
+          sectionMode={
+            forcedSection === 'district_provisioning'
+              ? 'district'
+              : forcedSection === 'personnel_deployment'
+                ? 'personnel'
+                : 'both'
+          }
         />
-      ) : subTab === 'users' ? (
+      )}
+      {showUsers && (
         <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
@@ -280,7 +301,8 @@ export function StateGovernanceSection({
             </div>
           )}
         </section>
-      ) : subTab === 'hierarchy' ? (
+      )}
+      {showHierarchy && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3 shadow-xs">
             <h3 className="font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
@@ -333,7 +355,8 @@ export function StateGovernanceSection({
             </div>
           </section>
         </div>
-      ) : (
+      )}
+      {showAudit && (
         <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>

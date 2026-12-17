@@ -64,7 +64,8 @@ insert into public.police_stations (
 values
   ('ps_kkd_one_town',   'KKD-1TOWN', 'Kakinada One Town Police Station',   'd_kkd', 'city_kkd_kakinada', 'Kakinada', 'Kakinada', 'Kakinada Town', 'Kakinada (Urban)', 'Kakinada', 16.9535, 82.2335, 'reference_seed', 'standby', 'system_seed', (extract(epoch from now()) * 1000)::bigint),
   ('ps_kkd_two_town',   'KKD-2TOWN', 'Kakinada Two Town Police Station',   'd_kkd', 'city_kkd_kakinada', 'Kakinada', 'Kakinada', 'Kakinada Town', 'Kakinada (Urban)', 'Kakinada', 16.9680, 82.2360, 'reference_seed', 'standby', 'system_seed', (extract(epoch from now()) * 1000)::bigint),
-  ('ps_kkd_three_town', 'KKD-3TOWN', 'Kakinada Three Town Police Station', 'd_kkd', 'city_kkd_kakinada', 'Kakinada', 'Kakinada', 'Kakinada Town', 'Kakinada (Urban)', 'Kakinada', 16.9805, 82.2382, 'reference_seed', 'standby', 'system_seed', (extract(epoch from now()) * 1000)::bigint)
+  ('ps_kkd_three_town', 'KKD-3TOWN', 'Kakinada Three Town Police Station', 'd_kkd', 'city_kkd_kakinada', 'Kakinada', 'Kakinada', 'Kakinada Town', 'Kakinada (Urban)', 'Kakinada', 16.9805, 82.2382, 'reference_seed', 'standby', 'system_seed', (extract(epoch from now()) * 1000)::bigint),
+  ('ps_kkd_aditya_hackathon', 'ADITYA-HACK', 'Aditya Hackathon', 'd_kkd', 'city_kkd_aditya_university', 'Kakinada', 'Peddapuram', 'SURAMPALEM CAMPUS', 'Gandepalli', 'Surampalem', 17.0890, 82.0670, 'campus_seed', 'active', 'system_seed', (extract(epoch from now()) * 1000)::bigint)
 on conflict (id) do nothing;
 
 -- 2. Seed starter teams for Eluru / Visakhapatnam / Rajahmundry

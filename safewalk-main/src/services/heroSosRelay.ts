@@ -45,8 +45,10 @@ export function getOrCreateCitizenDeviceId(): string {
 }
 
 export async function resolveCitizenPhone(sessionPhone?: string | null): Promise<string> {
+  const isGatewayNumber = (val: string) => val.replace(/\D/g, '').endsWith('9704915150');
   if (sessionPhone && sessionPhone.trim()) {
-    return normalizePhoneNumber(sessionPhone);
+    const norm = normalizePhoneNumber(sessionPhone);
+    if (!isGatewayNumber(norm)) return norm;
   }
   if (typeof window !== 'undefined') {
     try {
@@ -54,7 +56,8 @@ export async function resolveCitizenPhone(sessionPhone?: string | null): Promise
       if (saved) {
         const parsed = JSON.parse(saved) as { phone?: string };
         if (parsed.phone && parsed.phone.trim()) {
-          return normalizePhoneNumber(parsed.phone);
+          const norm = normalizePhoneNumber(parsed.phone);
+          if (!isGatewayNumber(norm)) return norm;
         }
       }
     } catch {
