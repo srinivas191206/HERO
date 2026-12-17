@@ -856,7 +856,7 @@ export default function StateAdminPortal() {
               subtitle="Live Andhra Pradesh Geospatial Overview (Districts, Jurisdictions, Incidents & Verified GPS Officers)"
               headerRight={
                 <a
-                  href="/explorer-3d"
+                  href="/gis-3d/viewer.html?mode=state"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B1C3D] hover:bg-[#142D5C] text-white text-xs font-bold transition cursor-pointer"
