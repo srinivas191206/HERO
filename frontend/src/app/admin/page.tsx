@@ -660,9 +660,7 @@ export default function StateAdminPortal() {
             <span className="text-[10px] text-slate-400 uppercase tracking-widest px-2.5 mb-1.5 block font-extrabold">
               DISASTER INTELLIGENCE
             </span>
-            {getEnabledIntelligenceModules()
-              .filter(mod => mod.id !== 'dam_break' && mod.id !== 'flash_flood' && mod.id !== 'rainfall_ews' && mod.id !== 'urban_flood')
-              .map(mod => {
+            {getEnabledIntelligenceModules().map(mod => {
               const Icon =
                 mod.id === 'dam_break'
                   ? Waves
