@@ -100,6 +100,8 @@ export default function StateAdminPortal() {
   const { isOnline, activeAlerts, clearAlerts } = useApp();
 
   const [activeTab, setActiveTab] = useState<StateTab>('overview');
+  const [districtSubTab, setDistrictSubTab] = useState<'oversight' | 'intelligence'>('oversight');
+  const [governanceSubTab, setGovernanceSubTab] = useState<'resources' | 'admin'>('resources');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [onlineOnlyBlocked, setOnlineOnlyBlocked] = useState<boolean>(false);
 
@@ -612,18 +614,15 @@ export default function StateAdminPortal() {
             </span>
             {[
               { id: 'overview' as const, label: 'State Dashboard', icon: Building2 },
-              { id: 'districts' as const, label: 'District Oversight', icon: Eye },
+              { id: 'districts' as const, label: 'District & Intelligence', icon: Eye },
               {
                 id: 'escalations' as const,
                 label: 'State Escalations',
                 icon: ShieldAlert,
                 badge: commandSummary?.overview.unacknowledgedStateEscalations || 0
               },
-              { id: 'intelligence' as const, label: 'Incident Intelligence', icon: BarChart3 },
               { id: 'map' as const, label: 'Statewide Map (2D)', icon: MapIcon },
-              { id: 'map3d' as const, label: '3D Map (Andhra Pradesh)', icon: Globe2 },
-              { id: 'resources' as const, label: 'Resource Overview', icon: Truck },
-              { id: 'governance' as const, label: 'Administration & Governance', icon: Shield }
+              { id: 'governance' as const, label: 'Resources & Governance', icon: Shield }
             ].map(item => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -661,7 +660,9 @@ export default function StateAdminPortal() {
             <span className="text-[10px] text-slate-400 uppercase tracking-widest px-2.5 mb-1.5 block font-extrabold">
               DISASTER INTELLIGENCE
             </span>
-            {getEnabledIntelligenceModules().map(mod => {
+            {getEnabledIntelligenceModules()
+              .filter(mod => mod.id !== 'dam_break' && mod.id !== 'flash_flood' && mod.id !== 'rainfall_ews' && mod.id !== 'urban_flood')
+              .map(mod => {
               const Icon =
                 mod.id === 'dam_break'
                   ? Waves
@@ -695,59 +696,6 @@ export default function StateAdminPortal() {
               );
             })}
           </nav>
-
-          {/* AP 28 Districts Quick 3D Directory (Preserved) */}
-          <div className="border-t border-slate-100 pt-3 flex-1 flex flex-col min-h-0">
-            <div className="flex items-center justify-between px-1 mb-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                AP 28 DISTRICTS
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelected3dDistrictName('');
-                  setPending3dFlyTo(null);
-                  setActiveTab('map3d');
-                  setSidebarOpen(false);
-                }}
-                className="text-[10px] font-bold uppercase text-[#0E5AD6] hover:underline cursor-pointer"
-              >
-                ALL STATE
-              </button>
-            </div>
-            <div className="space-y-1 overflow-y-auto pr-1 flex-1 min-h-[140px]">
-              {AP_DISTRICTS.map(apDist => {
-                const provisioned = districts.find(
-                  d =>
-                    matchApDistrict(d.name)?.district === apDist.district ||
-                    matchApDistrict(d.code)?.district === apDist.district
-                );
-                const isSelected = selected3dDistrictName === apDist.district && activeTab === 'map3d';
-                const liveTemp = liveTempsByDistrict[apDist.district];
-                return (
-                  <button
-                    key={apDist.district}
-                    type="button"
-                    onClick={() => {
-                      setSelected3dDistrictName(apDist.district);
-                      setPending3dFlyTo(null);
-                      setActiveTab('map3d');
-                      setSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-left cursor-pointer ${
-                      isSelected ? 'bg-[#EAF2FC] text-[#0E5AD6]' : 'text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className="truncate">{apDist.district}</span>
-                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                      {provisioned ? 'HUB' : ''}
-                      {typeof liveTemp === 'number' ? ` ${liveTemp}°` : ''}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </aside>
 
         {/* Main Content Workspace */}
@@ -798,15 +746,49 @@ export default function StateAdminPortal() {
           )}
 
           {activeTab === 'districts' && (
-            <StateDistrictOversightSection
-              token={token}
-              districts={districts}
-              districtSummaries={commandSummary?.districtSummaries || []}
-              selectedDistrictId={selectedOversightDistrictId}
-              onSelectDistrictId={id => setSelectedOversightDistrictId(id)}
-              onExportBundle={handleExportBundle}
-              exportingDistrictId={exportingDistrictId}
-            />
+            <div className="space-y-4">
+              <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setDistrictSubTab('oversight')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    districtSubTab === 'oversight'
+                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  District Oversight
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDistrictSubTab('intelligence')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    districtSubTab === 'intelligence'
+                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Incident Intelligence
+                </button>
+              </div>
+              {districtSubTab === 'oversight' ? (
+                <StateDistrictOversightSection
+                  token={token}
+                  districts={districts}
+                  districtSummaries={commandSummary?.districtSummaries || []}
+                  selectedDistrictId={selectedOversightDistrictId}
+                  onSelectDistrictId={id => setSelectedOversightDistrictId(id)}
+                  onExportBundle={handleExportBundle}
+                  exportingDistrictId={exportingDistrictId}
+                />
+              ) : (
+                <StateIntelligenceSection
+                  token={token}
+                  districts={districts}
+                  refreshKey={refreshTick}
+                />
+              )}
+            </div>
           )}
 
           {activeTab === 'escalations' && (
@@ -818,44 +800,76 @@ export default function StateAdminPortal() {
             />
           )}
 
-          {activeTab === 'intelligence' && (
-            <StateIntelligenceSection
-              token={token}
-              districts={districts}
-              refreshKey={refreshTick}
-            />
-          )}
-
-          {activeTab === 'resources' && (
-            <StateResourceOverviewSection
-              token={token}
-              districtFacilityRows={districtFacilityRows}
-              refreshKey={refreshTick}
-            />
-          )}
-
           {activeTab === 'governance' && (
-            <StateGovernanceSection
-              token={token}
-              currentUserId={user.id}
-              authMode={authMode}
-              backendUrl={getBackendUrl()}
-              districts={districts}
-              cities={commandSummary?.cities || []}
-              officers={stateOfficers}
-              mappedStations={commandSummary?.overview.mappedStations || 0}
-              unmappedStations={commandSummary?.overview.unmappedStations || 0}
-              onRefreshState={() => fetchOverview(false)}
-              onInspectDistrict={inspectDistrictInStatePortal}
-              onExportBundle={handleExportBundle}
-              onReturnToDashboard={() => setActiveTab('overview')}
-            />
+            <div className="space-y-4">
+              <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setGovernanceSubTab('resources')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    governanceSubTab === 'resources'
+                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Resource Overview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGovernanceSubTab('admin')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    governanceSubTab === 'admin'
+                      ? 'bg-[#EAF2FC] text-[#0E5AD6]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Administration &amp; Governance
+                </button>
+              </div>
+              {governanceSubTab === 'resources' ? (
+                <StateResourceOverviewSection
+                  token={token}
+                  districtFacilityRows={districtFacilityRows}
+                  refreshKey={refreshTick}
+                />
+              ) : (
+                <StateGovernanceSection
+                  token={token}
+                  currentUserId={user.id}
+                  authMode={authMode}
+                  backendUrl={getBackendUrl()}
+                  districts={districts}
+                  cities={commandSummary?.cities || []}
+                  officers={stateOfficers}
+                  mappedStations={commandSummary?.overview.mappedStations || 0}
+                  unmappedStations={commandSummary?.overview.unmappedStations || 0}
+                  onRefreshState={() => fetchOverview(false)}
+                  onInspectDistrict={inspectDistrictInStatePortal}
+                  onExportBundle={handleExportBundle}
+                  onReturnToDashboard={() => setActiveTab('overview')}
+                />
+              )}
+            </div>
           )}
 
           {activeTab === 'map' && (
             <HUDPanel
               title="Statewide Situational Awareness Map (2D Radar)"
               subtitle="Live Andhra Pradesh Geospatial Overview (Districts, Jurisdictions, Incidents & Verified GPS Officers)"
+              headerRight={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelected3dDistrictName('');
+                    setPending3dFlyTo(null);
+                    setActiveTab('map3d');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B1C3D] hover:bg-[#142D5C] text-white text-xs font-bold transition cursor-pointer"
+                >
+                  <Globe2 className="w-3.5 h-3.5" />
+                  View in 3D
+                </button>
+              }
               className="h-[calc(100vh-165px)] min-h-[560px]"
             >
               <TacticalMap
@@ -910,7 +924,20 @@ export default function StateAdminPortal() {
                 : stateIncidents;
 
               return (
-                <div className="h-[calc(100vh-150px)] min-h-[620px] flex flex-col">
+                <div className="h-[calc(100vh-150px)] min-h-[620px] flex flex-col gap-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#0B1C3D]">
+                      3D Geospatial Explorer (Andhra Pradesh)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('map')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#0B1C3D] text-xs font-bold transition cursor-pointer"
+                    >
+                      <MapIcon className="w-3.5 h-3.5" />
+                      Back to 2D Map
+                    </button>
+                  </div>
                   <Hero3DGisView
                     mode={activeDistName ? 'district' : 'state'}
                     districtName={activeDistName}

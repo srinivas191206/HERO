@@ -567,7 +567,10 @@ export class StateCloudService {
       const ts = Number(i.timestamp || 0);
       if (typeof filters?.fromTs === 'number' && ts < filters.fromTs) return false;
       if (typeof filters?.toTs === 'number' && ts > filters.toTs) return false;
-      if (filters?.urgency && filters.urgency !== 'all' && (i.urgency || '').toLowerCase() !== filters.urgency) return false;
+      const effectiveUrgency = String(
+        i.urgency || (i.priority === 'P1' ? 'critical' : i.priority === 'P2' ? 'high' : 'medium')
+      ).toLowerCase();
+      if (filters?.urgency && filters.urgency !== 'all' && effectiveUrgency !== filters.urgency) return false;
       if (filters?.category && filters.category !== 'all' && (i.category || 'sos') !== filters.category) return false;
       return true;
     });
