@@ -53,9 +53,12 @@ interface Hero3DGisViewProps {
   temperatureText?: string | null;
   isNetworkOnline?: boolean;
   className?: string;
+  // 2D/3D Camera synchronization
+  onCameraChange?: (camera: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => void;
+  cameraFrom2D?: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number } | null;
 }
 
-export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
+export const Hero3DGisView = ({
   mode,
   districtName,
   districtCode,
@@ -72,8 +75,10 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
   liveTemperatures,
   temperatureText = null,
   isNetworkOnline = true,
-  className = ''
-}) => {
+  className = '',
+  onCameraChange,
+  cameraFrom2D
+}: Hero3DGisViewProps) => {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [isReady, setIsReady] = useState(false);
@@ -160,12 +165,15 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
         if (payload?.name) setSelectedLabel(payload.name);
         if (payload?.id) setActiveShortcutId(String(payload.id));
         onEntitySelectedFrom3D?.(payload);
+      } else if (type === 'HERO_CAMERA_CHANGED') {
+        // Receive camera changes from 3D viewer
+        onCameraChange?.(payload);
       }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [onEntitySelectedFrom3D]);
+  }, [onEntitySelectedFrom3D, onCameraChange]);
 
   // Handshake: ping the viewer until it answers READY, so a READY
   // posted before this listener registered is not lost forever.
@@ -250,6 +258,26 @@ export const Hero3DGisView: React.FC<Hero3DGisViewProps> = ({
       }
     });
   };
+
+  // Sync camera from 2D map to 3D viewer
+  useEffect(() => {
+    if (!isReady || !cameraFrom2D) return;
+    const { lat, lng, zoom, heading = 0, pitch = -58 } = cameraFrom2D;
+    // Convert Leaflet zoom (0-19) to Cesium altitude
+    // Rough approximation: altitude = 591657550 * 2^(-zoom)
+    const altitude = Math.max(500, 591657550 * Math.pow(2, -zoom));
+    postTo3DGis({
+      type: 'HERO_FLY_TO',
+      payload: {
+        lat,
+        lng,
+        altitude,
+        heading,
+        pitch,
+        duration: 1.0
+      }
+    });
+  }, [isReady, cameraFrom2D, postTo3DGis]);
 
   const handleResetDistrictView = () => {
     setSelectedLabel(null);

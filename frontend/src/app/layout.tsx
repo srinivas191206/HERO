@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 const notoSansTelugu = Noto_Sans_Telugu({
   variable: '--font-telugu',
   subsets: ['telugu'],
-  weight: ['400', '500', '600', '700'],
+  weight: '400',
 });
 
 export const viewport = {

@@ -5,26 +5,26 @@
 
 import { initCesiumViewer } from './cesium.js';
 import * as Cesium from 'cesium';
-import { 
-  loadUnifiedBuildings, 
-  loadUnifiedRoads, 
-  loadWaterBodies 
+import {
+  loadUnifiedBuildings,
+  loadUnifiedRoads,
+  loadWaterBodies
 } from './services/osmService.js';
-import { 
+import {
   initBuildingsLayer,
-  createBuildingsLayer, 
-  setBuildingsVisibility, 
+  createBuildingsLayer,
+  setBuildingsVisibility,
   clearBuildingSelection,
   selectBuilding,
   findOrCreateInspectableBuilding,
   setFloorSlice
 } from './layers/buildingsLayer.js';
 import { createRoadsLayer, setRoadsVisibility } from './layers/roadsLayer.js';
-import { 
-  createTransitLayers, 
-  setRailwaysVisibility, 
-  setBusStandsVisibility, 
-  setHospitalsVisibility 
+import {
+  createTransitLayers,
+  setRailwaysVisibility,
+  setBusStandsVisibility,
+  setHospitalsVisibility
 } from './layers/transitLayer.js';
 import { createWaterLayer } from './layers/waterLayer.js';
 import { switchImageryProvider, setImageryVisibility } from './layers/imageryLayer.js';
@@ -41,16 +41,20 @@ import { initLevelSelector } from './components/levelSelector.js';
 import { initSearchPanel } from './components/searchPanel.js';
 import { initMapControls } from './components/mapControls.js';
 
-import { 
-  flyToAdityaCampus, 
-  flyToRegionalCorridor, 
-  flyToKakinadaCity, 
-  flyToGlobeView, 
+import {
+  flyToAdityaCampus,
+  flyToRegionalCorridor,
+  flyToKakinadaCity,
+  flyToGlobeView,
   flyToAndhraPradesh,
-  flyToTarget, 
-  toggle2D3D, 
+  flyToTarget,
+  toggle2D3D,
   } from './utils/cameraUtils.js';
 import { formatCoordinate, formatAltitude } from './utils/geoUtils.js';
+
+// Camera sync debouncing
+let lastCameraSync = 0;
+const CAMERA_SYNC_DEBOUNCE_MS = 500;
 
 let viewer = null;
 
@@ -207,6 +211,31 @@ async function startApplication() {
       }
     };
 
+    // Send camera changes to parent for 2D/3D sync
+    const sendCameraToParent = () => {
+      const now = Date.now();
+      if (now - lastCameraSync < CAMERA_SYNC_DEBOUNCE_MS) return;
+      lastCameraSync = now;
+
+      const carto = viewer.camera.positionCartographic;
+      const lat = Cesium.Math.toDegrees(carto.latitude);
+      const lng = Cesium.Math.toDegrees(carto.longitude);
+      const altitude = carto.height;
+      const heading = Cesium.Math.toDegrees(viewer.camera.heading);
+      const pitch = Cesium.Math.toDegrees(viewer.camera.pitch);
+
+      // Convert altitude to approximate Leaflet zoom
+      const zoom = Math.max(0, Math.min(19, Math.round(Math.log2(591657550 / altitude))));
+
+      postToParent({
+        type: 'HERO_CAMERA_CHANGED',
+        payload: { lat, lng, zoom, heading, pitch, altitude }
+      });
+    };
+
+    // Listen for camera changes
+    viewer.camera.changed.addEventListener(sendCameraToParent);
+
     // Handle clicks on HERO tactical pins and AP District pins/boundaries
     const heroClickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
     heroClickHandler.setInputAction((movement) => {
@@ -289,6 +318,9 @@ async function startApplication() {
       } else if (type === 'HERO_FLY_TO') {
         const lat = payload?.lat;
         const lng = payload?.lng;
+        const heading = payload?.heading ?? 0;
+        const pitch = payload?.pitch ?? -58;
+        const duration = payload?.duration ?? 1.5;
         if (payload?.districtName) {
           await renderAPDistrictsLayer(viewer, {
             highlightName: payload.districtName,
@@ -311,10 +343,10 @@ async function startApplication() {
             floor: payload?.floor || 'all'
           });
           if (!building && typeof lat === 'number' && typeof lng === 'number') {
-            flyToTarget(viewer, lng, lat, payload?.altitude || 350, 1.5);
+            flyToTarget(viewer, lng, lat, payload?.altitude || 350, duration, heading, pitch);
           }
         } else if (typeof lat === 'number' && typeof lng === 'number') {
-          flyToTarget(viewer, lng, lat, payload?.altitude || 550, 1.5);
+          flyToTarget(viewer, lng, lat, payload?.altitude || 550, duration, heading, pitch);
         }
       } else if (type === 'HERO_SET_FLOOR') {
         if (payload?.floor) {
@@ -391,6 +423,9 @@ async function startApplication() {
         window.location.origin
       );
     }
+  } finally {
+    // Clean up camera listener on unload/error
+    viewer?.camera.changed.removeEventListener(sendCameraToParent);
   }
 }
 

@@ -12,6 +12,7 @@ import {
   getOfflineCachedTileCount,
   precacheDistrictAreaTiles
 } from '../../utils/offlineMapUtils';
+import { isValidWgs84Coordinate, clusterMapPoints, formatStraightLineDistance } from '../../utils/unifiedGeoUtils';
 import { Download, MapPin, Maximize2, Minimize2, Navigation, PhoneCall, RadioTower, X } from 'lucide-react';
 
 type BasemapKind = 'osm' | 'street' | 'satellite' | 'topo';
@@ -95,6 +96,9 @@ interface RealLeafletMapProps {
     originLng?: number | null;
     originLabel?: string | null;
   } | null;
+  // 2D/3D Camera synchronization
+  onCameraChange?: (camera: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => void;
+  cameraFrom2D?: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number } | null;
 }
 
 export default function RealLeafletMap({
@@ -123,7 +127,10 @@ export default function RealLeafletMap({
   defaultBasemap = 'osm',
   isExpandable = false,
   showOfflineDownload = false,
-  navigationTarget = null
+  navigationTarget = null,
+  // 2D/3D Camera synchronization
+  onCameraChange,
+  cameraFrom2D
 }: RealLeafletMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -133,6 +140,10 @@ export default function RealLeafletMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const markerGroupRef = useRef<L.LayerGroup | null>(null);
   const hasCenteredRef = useRef<boolean>(false);
+
+  // Camera sync debouncing for 2D/3D synchronization
+  const lastCameraSyncRef = useRef<number>(0);
+  const CAMERA_SYNC_DEBOUNCE_MS = 300;
 
   const [basemap, setBasemap] = useState<BasemapKind>(defaultBasemap);
   const [apGeoJson, setApGeoJson] = useState<GeoJSON.GeoJsonObject | null>(null);
@@ -251,6 +262,28 @@ export default function RealLeafletMap({
     markerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
+    // Set up camera sync handlers for 2D/3D synchronization
+    const handleMapMoveOrZoom = () => {
+      const currentMap = mapRef.current;
+      if (!currentMap) return;
+      const center = currentMap.getCenter();
+      const currentZoom = currentMap.getZoom();
+      const now = Date.now();
+      if (now - lastCameraSyncRef.current >= CAMERA_SYNC_DEBOUNCE_MS) {
+        lastCameraSyncRef.current = now;
+        onCameraChange?.({
+          lat: center.lat,
+          lng: center.lng,
+          zoom: currentZoom,
+          heading: 0,
+          pitch: -58
+        });
+      }
+    };
+
+    map.on('moveend', handleMapMoveOrZoom);
+    map.on('zoomend', handleMapMoveOrZoom);
+
     if (!strictRealCoordinates) {
       landmarks.forEach(lm => {
         const hqIcon = L.divIcon({
@@ -290,12 +323,25 @@ export default function RealLeafletMap({
 
     return () => {
       if (mapRef.current) {
+        mapRef.current.off('moveend', handleMapMoveOrZoom);
+        mapRef.current.off('zoomend', handleMapMoveOrZoom);
         mapRef.current.remove();
         mapRef.current = null;
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Receive camera updates from 3D viewer and sync 2D map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !cameraFrom2D) return;
+
+    const { lat, lng, zoom, heading = 0, pitch = -58 } = cameraFrom2D;
+    if (isValidWgs84Coordinate(lat, lng)) {
+      map.setView([lat, lng], zoom, { animate: true, duration: 1.0 });
+    }
+  }, [cameraFrom2D]);
 
   // Swap basemap when user selects a different layer
   useEffect(() => {
@@ -626,12 +672,14 @@ export default function RealLeafletMap({
     });
 
     incidents.forEach(inc => {
-      if (strictRealCoordinates && (inc.locationLat == null || inc.locationLng == null)) {
+      const hasValidCoords = isValidWgs84Coordinate(inc.locationLat, inc.locationLng);
+      if (strictRealCoordinates && !hasValidCoords) {
         return;
       }
       const indexSeed = parseInt(inc.id.replace(/\D/g, ''), 10) || 0;
-      const incLat = inc.locationLat ?? (fallbackLat + (indexSeed % 5) * 0.004 - 0.008);
-      const incLng = inc.locationLng ?? (fallbackLng + (indexSeed % 7) * 0.004 - 0.01);
+      // Only use fallback if NOT in strict mode and coords are invalid
+      const incLat = hasValidCoords ? inc.locationLat! : (fallbackLat + (indexSeed % 5) * 0.004 - 0.008);
+      const incLng = hasValidCoords ? inc.locationLng! : (fallbackLng + (indexSeed % 7) * 0.004 - 0.01);
 
       const isP1 = inc.priority === 'P1';
 
@@ -689,16 +737,17 @@ export default function RealLeafletMap({
     });
 
     officers.forEach(off => {
-      const hasRealCoords =
-        (off.location?.latitude != null && off.location?.longitude != null) ||
-        (off.lat != null && off.lng != null);
-      if (strictRealCoordinates && !hasRealCoords) {
+      const locLat = off.location?.latitude ?? off.lat;
+      const locLng = off.location?.longitude ?? off.lng;
+      const hasValidCoords = isValidWgs84Coordinate(locLat, locLng);
+      if (strictRealCoordinates && !hasValidCoords) {
         return;
       }
 
       const seed = parseInt(off.badgeNumber.replace(/\D/g, ''), 10) || 1;
-      const offLat = off.location?.latitude ?? off.lat ?? (fallbackLat + (seed % 4) * 0.004 - 0.006);
-      const offLng = off.location?.longitude ?? off.lng ?? (fallbackLng + (seed % 6) * 0.004 - 0.008);
+      // Only use fallback if NOT in strict mode and coords are invalid
+      const offLat = hasValidCoords ? locLat! : (fallbackLat + (seed % 4) * 0.004 - 0.006);
+      const offLng = hasValidCoords ? locLng! : (fallbackLng + (seed % 6) * 0.004 - 0.008);
 
       const isOnline = off.status !== 'Offline';
       const isEmergency = off.status === 'Emergency';

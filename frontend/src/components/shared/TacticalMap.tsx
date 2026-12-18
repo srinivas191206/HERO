@@ -47,6 +47,9 @@ interface TacticalMapProps {
     originLng?: number | null;
     originLabel?: string | null;
   } | null;
+  // 2D/3D Camera synchronization
+  onCameraChange?: (camera: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => void;
+  cameraFrom2D?: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number } | null;
 }
 
 // Dynamically load the Real Leaflet Map component, disabling SSR so 'window' is available

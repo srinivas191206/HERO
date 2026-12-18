@@ -74,13 +74,13 @@ export function flyToAndhraPradesh(viewer, duration = 1.8) {
   });
 }
 
-export function flyToTarget(viewer, longitude, latitude, altitude = 500, duration = 1.8) {
+export function flyToTarget(viewer, longitude, latitude, altitude = 500, duration = 1.8, heading = 0, pitch = -40) {
   stopOrbit(viewer);
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(longitude, latitude, altitude),
     orientation: {
-      heading: viewer.camera.heading,
-      pitch: Cesium.Math.toRadians(-40.0),
+      heading: Cesium.Math.toRadians(heading),
+      pitch: Cesium.Math.toRadians(pitch),
       roll: 0.0
     },
     duration

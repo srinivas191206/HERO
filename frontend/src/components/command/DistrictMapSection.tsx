@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Compass, Globe2, Map as MapIcon } from 'lucide-react';
 import type { City, Facility, Incident, PoliceStation, User } from '../../types';
 import { TacticalMap } from '../shared/TacticalMap';
@@ -57,6 +57,14 @@ export function DistrictMapSection({
   const [jurisdictionFilter, setJurisdictionFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
   const [showBoundaries, setShowBoundaries] = useState<boolean>(true);
+  // 2D/3D Camera synchronization state
+  const [cameraFrom3D, setCameraFrom3D] = useState<{
+    lat: number;
+    lng: number;
+    zoom: number;
+    heading?: number;
+    pitch?: number;
+  } | null>(null);
 
   const filteredStations = useMemo(() => {
     if (jurisdictionFilter === 'all') return policeStations;
@@ -212,6 +220,8 @@ export function DistrictMapSection({
             onSelectIncident={onSelectIncidentId}
             onInspectIn3D={onInspectIn3D}
             isCommandCenter
+            onCameraChange={useCallback((cam: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => setCameraFrom3D(cam), [])}
+            cameraFrom2D={cameraFrom3D}
           />
         </div>
       ) : (
@@ -232,6 +242,8 @@ export function DistrictMapSection({
                 onSelectIncidentId(sel.id);
               }
             }}
+            onCameraChange={useCallback((cam: { lat: number; lng: number; zoom: number; heading?: number; pitch?: number }) => setCameraFrom3D(cam), [])}
+            cameraFrom2D={cameraFrom3D}
           />
         </div>
       )}
