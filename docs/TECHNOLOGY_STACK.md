@@ -1,6 +1,6 @@
 # Technology Stack
 
-Every dependency and technology listed below was verified directly from the repository's `package.json` manifests, `build.gradle`, and source imports.
+Every dependency and technology listed below was verified directly from the repository's `package.json` manifests, `build.gradle`, `Dockerfile`, `docker-compose.yml`, and source imports.
 
 ---
 
@@ -20,6 +20,8 @@ Every dependency and technology listed below was verified directly from the repo
 | **electron-packager** | `^17.1.2` | Packaging macOS desktop application bundle (`EluruPoliceCommandCenter`) |
 | **Capacitor (`core`, `cli`, `android`)** | `^8.4.0` | Wraps `frontend/out/` into `police` and `receiver` Android APK flavors |
 | **Google Nearby Connections** | `19.3.0` (`play-services-nearby`) | Android `P2P_CLUSTER` Wi-Fi Direct + Bluetooth/BLE peer relay (`HeroNearbyPeerPlugin.java`) |
+| **Google ML Kit Translate** | `17.0.3` (`com.google.mlkit:translate`) | On-device offline EN/TE/HI translation (`HeroOfflineTranslatePlugin.java`) |
+| **Android TextToSpeech** | Android SDK (`HeroTtsPlugin.java`) | Native offline multilingual voice readout (EN/TE/HI) |
 | **AndroidX WorkManager** | `2.9.1` (`work-runtime`) | Durable background retry worker (`HeroRelayWorker.java`) for `HERO Receiver` SMS queue |
 | **ESLint** | `^9` (`eslint-config-next` `16.2.7`) | Linting |
 
@@ -73,12 +75,13 @@ Every dependency and technology listed below was verified directly from the repo
 
 ---
 
-## 5. Cloud & Infrastructure
+## 5. Cloud, Containers & Tooling
 
 | Technology | Location | Purpose |
 | :--- | :--- | :--- |
 | **Supabase PostgreSQL** | `supabase/schema.sql`, `migrations/` | Statewide relational store, RLS helper functions, `ingest_safewalk_sos` RPC |
 | **Supabase Edge Functions (Deno/TS)** | `supabase/functions/district-sync/index.ts` | Authenticated District Node ↔ State Cloud bidirectional sync endpoint |
+| **Docker & Docker Compose** | `Dockerfile`, `docker-compose.yml` | Containerized command node (`5001` API + `3005` web UI) with persistent `/data/hero.db` volume |
 | **Vercel** | `frontend/vercel.json`, `safewalk-main/vercel.json` | Optional static web & serverless hosting |
 | **concurrently** | Root `package.json` (`^8.2.2`) | Runs `backend` and `frontend` dev servers together via `npm run dev` |
 
