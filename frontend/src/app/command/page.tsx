@@ -1211,7 +1211,7 @@ export default function CommandCenterDashboard() {
               <HUDPanel title="CRYPTOGRAPHIC FIELD EVIDENCE DECK" subtitle="Synchronized Captures & SHA-256 Verification">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                   {evidenceLogs.map(ev => {
-                    const mediaSrc = ev.previewDataUri || ev.imageData || ev.fileUrl || '';
+                    const mediaSrc = ev.previewDataUri || ev.filePath || ev.imageData || ev.fileUrl || '';
                     const isAudio = ev.mediaType === 'audio' || mediaSrc.startsWith('data:audio/');
                     const isVideo = ev.mediaType === 'video' || mediaSrc.startsWith('data:video/');
                     return (
