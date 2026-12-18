@@ -43,6 +43,7 @@ Thumbs.db
 
 # Mobile / Android / iOS build artifacts
 *.apk
+!apks/*.apk
 *.aab
 *.ipa
 frontend/android/build/
