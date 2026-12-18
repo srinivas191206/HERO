@@ -525,10 +525,21 @@ export class CloudSyncService {
 
         const postgrestUpsert = async (table: string, rows: any[]) => {
           if (!rows.length) return;
+          const dedupedMap = new Map<string, any>();
+          const unkeyed: any[] = [];
+          for (const row of rows) {
+            const key = row && row.id != null ? String(row.id) : null;
+            if (key) {
+              dedupedMap.set(key, row);
+            } else {
+              unkeyed.push(row);
+            }
+          }
+          const payloadRows = [...dedupedMap.values(), ...unkeyed];
           const res = await fetch(`${config.supabaseUrl}/rest/v1/${table}?on_conflict=id`, {
             method: 'POST',
             headers: restHeaders,
-            body: JSON.stringify(rows),
+            body: JSON.stringify(payloadRows),
             signal: controller.signal
           });
           if (!res.ok) {
