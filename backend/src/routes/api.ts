@@ -592,17 +592,72 @@ router.get('/incidents/sos-queue', authenticateGatewayOrPermission('incidents:vi
 router.post('/incidents', authenticateJWT, requirePermission('incidents:create'), (req: AuthenticatedRequest, res: Response) => {
   if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
 
-  const { title, description, priority, lat, lng } = req.body;
-  if (!title || !priority || !['P1', 'P2', 'P3', 'P4'].includes(priority)) {
+  const {
+    id,
+    idempotencyKey,
+    incidentType,
+    title,
+    description,
+    priority,
+    lat,
+    lng,
+    peopleAffected,
+    photoData,
+    timestamp,
+    relayedVia,
+    sourceDeviceId
+  } = req.body || {};
+  const resolvedTitle = typeof title === 'string' && title.trim()
+    ? title.trim()
+    : typeof incidentType === 'string' && incidentType.trim()
+      ? `${incidentType.trim()} Incident`
+      : '';
+  const resolvedPriority = ['P1', 'P2', 'P3', 'P4'].includes(priority)
+    ? priority
+    : typeof incidentType === 'string' && incidentType.trim()
+      ? 'P2'
+      : '';
+  if (!resolvedTitle || !resolvedPriority) {
     return res.status(400).json({ error: 'Valid title and priority (P1-P4) are required.' });
   }
 
   try {
     const scope = resolveRequestScope(req);
+    const useOfflineUpsert = Boolean(
+      (typeof id === 'string' && id.trim()) ||
+      (typeof idempotencyKey === 'string' && idempotencyKey.trim()) ||
+      (typeof incidentType === 'string' && incidentType.trim()) ||
+      peopleAffected !== undefined ||
+      (typeof photoData === 'string' && photoData.trim())
+    );
+
+    if (useOfflineUpsert) {
+      const { incident, created, deduplicated } = IncidentService.upsertOfflineIncident({
+        id: typeof id === 'string' ? id : undefined,
+        idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey : undefined,
+        incidentType: typeof incidentType === 'string' ? incidentType : undefined,
+        title: resolvedTitle,
+        description: typeof description === 'string' ? description : '',
+        priority: resolvedPriority,
+        lat: lat ?? null,
+        lng: lng ?? null,
+        peopleAffected: peopleAffected != null ? Number(peopleAffected) : 0,
+        photoData: typeof photoData === 'string' ? photoData : null,
+        reporterId: req.user.id,
+        districtId: scope.districtId,
+        timestamp: typeof timestamp === 'number' ? timestamp : undefined,
+        relayedVia,
+        sourceDeviceId: typeof sourceDeviceId === 'string' ? sourceDeviceId : null
+      });
+      const socketManager = req.app.get('socketManager');
+      broadcastIncidentToHierarchy(socketManager, incident);
+      return res.status(created ? 201 : 200).json({ ...incident, deduplicated });
+    }
+
     const incident = IncidentService.createIncident(
-      title,
+      resolvedTitle,
       description || '',
-      priority,
+      resolvedPriority,
       req.user.id,
       lat ?? null,
       lng ?? null,
@@ -1469,7 +1524,9 @@ router.get('/messages', authenticateJWT, (req: AuthenticatedRequest, res: Respon
         SELECT m.id, m.sender_id as senderId, u.name as senderName,
                m.recipient_id as recipientId, m.team_id as teamId,
                m.district_id as districtId, m.city_id as cityId, m.police_station_id as policeStationId,
-               ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast
+               ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast,
+               COALESCE(m.delivery_status, 'delivered') as deliveryStatus,
+               m.delivered_at as deliveredAt, m.read_at as readAt, m.read_by as readBy
         FROM messages m
         LEFT JOIN users u ON m.sender_id = u.id
         LEFT JOIN police_stations ps ON m.police_station_id = ps.id
@@ -1486,7 +1543,9 @@ router.get('/messages', authenticateJWT, (req: AuthenticatedRequest, res: Respon
             SELECT m.id, m.sender_id as senderId, u.name as senderName,
                    m.recipient_id as recipientId, m.team_id as teamId,
                    m.district_id as districtId, m.city_id as cityId, m.police_station_id as policeStationId,
-                   ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast
+                   ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast,
+                   COALESCE(m.delivery_status, 'delivered') as deliveryStatus,
+                   m.delivered_at as deliveredAt, m.read_at as readAt, m.read_by as readBy
             FROM messages m
             LEFT JOIN users u ON m.sender_id = u.id
             LEFT JOIN police_stations ps ON m.police_station_id = ps.id
@@ -1497,7 +1556,9 @@ router.get('/messages', authenticateJWT, (req: AuthenticatedRequest, res: Respon
             SELECT m.id, m.sender_id as senderId, u.name as senderName,
                    m.recipient_id as recipientId, m.team_id as teamId,
                    m.district_id as districtId, m.city_id as cityId, m.police_station_id as policeStationId,
-                   ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast
+                   ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast,
+                   COALESCE(m.delivery_status, 'delivered') as deliveryStatus,
+                   m.delivered_at as deliveredAt, m.read_at as readAt, m.read_by as readBy
             FROM messages m
             LEFT JOIN users u ON m.sender_id = u.id
             LEFT JOIN police_stations ps ON m.police_station_id = ps.id
@@ -1520,7 +1581,9 @@ router.get('/messages', authenticateJWT, (req: AuthenticatedRequest, res: Respon
         SELECT m.id, m.sender_id as senderId, u.name as senderName,
                m.recipient_id as recipientId, m.team_id as teamId,
                m.district_id as districtId, m.city_id as cityId, m.police_station_id as policeStationId,
-               ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast
+               ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast,
+               COALESCE(m.delivery_status, 'delivered') as deliveryStatus,
+               m.delivered_at as deliveredAt, m.read_at as readAt, m.read_by as readBy
         FROM messages m
         LEFT JOIN users u ON m.sender_id = u.id
         LEFT JOIN police_stations ps ON m.police_station_id = ps.id
@@ -1532,7 +1595,9 @@ router.get('/messages', authenticateJWT, (req: AuthenticatedRequest, res: Respon
         SELECT m.id, m.sender_id as senderId, u.name as senderName,
                m.recipient_id as recipientId, m.team_id as teamId,
                m.district_id as districtId, m.city_id as cityId, m.police_station_id as policeStationId,
-               ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast
+               ps.name as policeStationName, m.body, m.priority, m.timestamp, m.is_broadcast as isBroadcast,
+               COALESCE(m.delivery_status, 'delivered') as deliveryStatus,
+               m.delivered_at as deliveredAt, m.read_at as readAt, m.read_by as readBy
         FROM messages m
         LEFT JOIN users u ON m.sender_id = u.id
         LEFT JOIN police_stations ps ON m.police_station_id = ps.id
@@ -1548,7 +1613,8 @@ router.get('/messages', authenticateJWT, (req: AuthenticatedRequest, res: Respon
     res.json(
       messages.map(m => ({
         ...m,
-        isBroadcast: m.isBroadcast === 1
+        isBroadcast: m.isBroadcast === 1,
+        syncStatus: m.deliveryStatus === 'read' ? 'read' : 'delivered'
       }))
     );
   } catch (error) {
@@ -1613,9 +1679,9 @@ router.post('/messages', authenticateJWT, requirePermission('messages:send'), (r
     const broadcastFlag = Boolean(isBroadcast);
 
     db.prepare(`
-      INSERT INTO messages (id, sender_id, recipient_id, team_id, district_id, city_id, police_station_id, body, priority, timestamp, is_broadcast)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.user.id, resolvedRecipientId, teamId || null, scope.districtId, targetCityId, targetStationId, body.trim(), prio, timestamp, broadcastFlag ? 1 : 0);
+      INSERT INTO messages (id, sender_id, recipient_id, team_id, district_id, city_id, police_station_id, body, priority, timestamp, is_broadcast, delivery_status, delivered_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'delivered', ?)
+    `).run(id, req.user.id, resolvedRecipientId, teamId || null, scope.districtId, targetCityId, targetStationId, body.trim(), prio, timestamp, broadcastFlag ? 1 : 0, timestamp);
 
     const created = {
       id,
@@ -1630,7 +1696,12 @@ router.post('/messages', authenticateJWT, requirePermission('messages:send'), (r
       body: body.trim(),
       priority: prio,
       timestamp,
-      isBroadcast: broadcastFlag
+      isBroadcast: broadcastFlag,
+      deliveryStatus: 'delivered' as const,
+      deliveredAt: timestamp,
+      readAt: null,
+      readBy: null,
+      syncStatus: 'delivered' as const
     };
 
     CloudSyncService.enqueue('message', id, scope.districtId, created);
@@ -1655,6 +1726,214 @@ router.post('/messages', authenticateJWT, requirePermission('messages:send'), (r
     res.status(201).json(created);
   } catch (error) {
     return handleApiError(res, error, 'Failed to deliver message.');
+  }
+});
+
+// POST /api/messages/read — Persist read receipts and notify senders in real time
+router.post('/messages/read', authenticateJWT, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+  const rawIds = Array.isArray(req.body?.messageIds)
+    ? req.body.messageIds
+    : typeof req.body?.id === 'string'
+      ? [req.body.id]
+      : [];
+  const messageIds = Array.from(
+    new Set(rawIds.map((v: unknown) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean))
+  ).slice(0, 100);
+
+  if (messageIds.length === 0) {
+    return res.json({ success: true, updated: [] });
+  }
+
+  try {
+    const scope = resolveRequestScope(req);
+    const now = Date.now();
+    const socketManager = req.app.get('socketManager');
+    const io = socketManager ? socketManager.getIO() : null;
+    const updated: Array<{ id: string; deliveryStatus: 'read'; deliveredAt: number; readAt: number; readBy: string }> = [];
+
+    for (const msgId of messageIds) {
+      const row = db
+        .prepare(
+          `SELECT id, sender_id as senderId, district_id as districtId, delivered_at as deliveredAt, read_at as readAt, read_by as readBy
+           FROM messages WHERE id = ?`
+        )
+        .get(msgId) as
+        | { id: string; senderId: string; districtId: string; deliveredAt: number | null; readAt: number | null; readBy: string | null }
+        | undefined;
+
+      if (!row || row.senderId === req.user.id) continue;
+      if (req.user.role !== 'state_admin' && row.districtId !== scope.districtId) continue;
+
+      const deliveredAt = row.deliveredAt || now;
+      const readAt = row.readAt || now;
+      const readBy = row.readBy || req.user.id;
+
+      db.prepare(`
+        UPDATE messages
+        SET delivery_status = 'read',
+            delivered_at = COALESCE(delivered_at, ?),
+            read_at = COALESCE(read_at, ?),
+            read_by = COALESCE(read_by, ?)
+        WHERE id = ?
+      `).run(deliveredAt, readAt, readBy, row.id);
+
+      db.prepare(`
+        INSERT INTO message_receipts (message_id, user_id, status, delivered_at, read_at)
+        VALUES (?, ?, 'read', ?, ?)
+        ON CONFLICT(message_id, user_id) DO UPDATE SET
+          status = 'read',
+          delivered_at = COALESCE(message_receipts.delivered_at, excluded.delivered_at),
+          read_at = COALESCE(message_receipts.read_at, excluded.read_at)
+      `).run(row.id, req.user.id, deliveredAt, readAt);
+
+      const receiptPayload = {
+        id: row.id,
+        deliveryStatus: 'read' as const,
+        deliveredAt,
+        readAt,
+        readBy
+      };
+      updated.push(receiptPayload);
+
+      if (io) {
+        io.to(`user:${row.senderId}`).emit('message:receipt', receiptPayload);
+        io.to(`district:${row.districtId}:dispatchers`).emit('message:receipt', receiptPayload);
+      }
+    }
+
+    res.json({ success: true, updated });
+  } catch (error) {
+    return handleApiError(res, error, 'Failed to record message read receipts.');
+  }
+});
+
+// POST /api/sync/messages — Batch sync offline & peer-relayed messages and receipts by ID
+router.post('/sync/messages', authenticateJWT, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+  const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+  const rawReceipts = Array.isArray(req.body?.receipts) ? req.body.receipts : [];
+
+  try {
+    const scope = resolveRequestScope(req);
+    const socketManager = req.app.get('socketManager');
+    const io = socketManager ? socketManager.getIO() : null;
+    const now = Date.now();
+    const syncedMessageIds: string[] = [];
+    const syncedReceipts: Array<{ id: string; deliveryStatus: 'delivered' | 'read'; deliveredAt: number; readAt?: number | null; readBy?: string | null }> = [];
+
+    for (const m of rawMessages.slice(0, 100)) {
+      const id = typeof m?.id === 'string' ? m.id.trim() : '';
+      const bodyText = typeof m?.body === 'string' ? m.body.trim() : '';
+      if (!id || !bodyText) continue;
+
+      const senderId = typeof m.senderId === 'string' && m.senderId.trim() ? m.senderId.trim() : req.user.id;
+      const senderUser = db.prepare('SELECT id, district_id as districtId, name FROM users WHERE id = ?').get(senderId) as
+        | { id: string; districtId: string; name: string }
+        | undefined;
+      if (!senderUser || (req.user.role !== 'state_admin' && senderUser.districtId !== scope.districtId)) continue;
+
+      const ts = typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) ? m.timestamp : now;
+      const deliveredAt = typeof m.deliveredAt === 'number' && Number.isFinite(m.deliveredAt) ? m.deliveredAt : now;
+      const readAt = typeof m.readAt === 'number' && Number.isFinite(m.readAt) ? m.readAt : null;
+      const readBy = typeof m.readBy === 'string' && m.readBy.trim() ? m.readBy.trim() : null;
+      const deliveryStatus = readAt ? 'read' : 'delivered';
+
+      const existing = db.prepare('SELECT id FROM messages WHERE id = ?').get(id) as { id: string } | undefined;
+      if (!existing) {
+        db.prepare(`
+          INSERT OR IGNORE INTO messages (
+            id, sender_id, recipient_id, team_id, district_id, city_id, police_station_id,
+            body, priority, timestamp, is_broadcast, delivery_status, delivered_at, read_at, read_by
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          id,
+          senderId,
+          m.recipientId || null,
+          m.teamId || null,
+          scope.districtId,
+          m.cityId || scope.cityId || null,
+          m.policeStationId || scope.policeStationId || null,
+          bodyText,
+          Number.isFinite(Number(m.priority)) ? Number(m.priority) : 5,
+          ts,
+          m.isBroadcast ? 1 : 0,
+          deliveryStatus,
+          deliveredAt,
+          readAt,
+          readBy
+        );
+
+        const payload = {
+          id,
+          senderId,
+          senderName: senderUser.name,
+          recipientId: m.recipientId || null,
+          teamId: m.teamId || null,
+          districtId: scope.districtId,
+          cityId: m.cityId || scope.cityId || null,
+          policeStationId: m.policeStationId || scope.policeStationId || null,
+          body: bodyText,
+          priority: Number.isFinite(Number(m.priority)) ? Number(m.priority) : 5,
+          timestamp: ts,
+          isBroadcast: Boolean(m.isBroadcast),
+          deliveryStatus,
+          deliveredAt,
+          readAt,
+          readBy,
+          syncStatus: deliveryStatus
+        };
+        CloudSyncService.enqueue('message', id, scope.districtId, payload);
+        if (io) {
+          io.to(`district:${scope.districtId}:global`).emit('message:receive', payload);
+          io.to(`district:${scope.districtId}:dispatchers`).emit('message:receive', payload);
+        }
+      }
+      syncedMessageIds.push(id);
+    }
+
+    for (const r of rawReceipts.slice(0, 150)) {
+      const msgId = typeof r?.id === 'string' ? r.id.trim() : '';
+      if (!msgId) continue;
+      const row = db
+        .prepare('SELECT id, sender_id as senderId, district_id as districtId, delivered_at as deliveredAt, read_at as readAt, read_by as readBy FROM messages WHERE id = ?')
+        .get(msgId) as
+        | { id: string; senderId: string; districtId: string; deliveredAt: number | null; readAt: number | null; readBy: string | null }
+        | undefined;
+      if (!row || (req.user.role !== 'state_admin' && row.districtId !== scope.districtId)) continue;
+
+      const isRead = r.deliveryStatus === 'read' || Boolean(r.readAt);
+      const deliveredAt = row.deliveredAt || (typeof r.deliveredAt === 'number' ? r.deliveredAt : now);
+      const readAt = isRead ? (row.readAt || (typeof r.readAt === 'number' ? r.readAt : now)) : row.readAt;
+      const readBy = isRead ? (row.readBy || (typeof r.readBy === 'string' && r.readBy.trim() ? r.readBy.trim() : req.user.id)) : row.readBy;
+      const nextStatus: 'delivered' | 'read' = readAt ? 'read' : 'delivered';
+
+      db.prepare(`
+        UPDATE messages
+        SET delivery_status = CASE WHEN ? = 'read' OR delivery_status = 'read' THEN 'read' ELSE 'delivered' END,
+            delivered_at = COALESCE(delivered_at, ?),
+            read_at = COALESCE(read_at, ?),
+            read_by = COALESCE(read_by, ?)
+        WHERE id = ?
+      `).run(nextStatus, deliveredAt, readAt, readBy, row.id);
+
+      const receiptPayload = {
+        id: row.id,
+        deliveryStatus: nextStatus,
+        deliveredAt,
+        readAt,
+        readBy
+      };
+      syncedReceipts.push(receiptPayload);
+      if (io) {
+        io.to(`user:${row.senderId}`).emit('message:receipt', receiptPayload);
+      }
+    }
+
+    res.json({ success: true, syncedMessageIds, syncedReceipts });
+  } catch (error) {
+    return handleApiError(res, error, 'Failed to sync offline messages.');
   }
 });
 
@@ -2849,6 +3128,65 @@ router.get('/admin/node-status', authenticateJWT, requirePermission('dashboard:v
     });
   } catch (error) {
     return handleApiError(res, error, 'Failed to read node status.');
+  }
+});
+
+// POST /api/sync/incidents — Bulk offline & peer-relayed incident sync with ID-based merge
+router.post('/sync/incidents', authenticateJWT, requirePermission('incidents:create'), (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+  const rawIncidents = Array.isArray(req.body?.incidents) ? req.body.incidents : [];
+  if (rawIncidents.length === 0) {
+    return res.json({ success: true, createdCount: 0, mergedCount: 0, results: [] });
+  }
+  if (rawIncidents.length > 50) {
+    return res.status(400).json({ error: 'Batch size exceeds limit (max 50 incidents per request).' });
+  }
+
+  try {
+    const scope = resolveRequestScope(req);
+    const socketManager = req.app.get('socketManager');
+    let createdCount = 0;
+    let mergedCount = 0;
+    const results: Array<{ id: string; incident: any; created: boolean; deduplicated: boolean }> = [];
+
+    for (const item of rawIncidents) {
+      const incidentType = typeof item?.incidentType === 'string' && item.incidentType.trim() ? item.incidentType.trim() : 'other';
+      const title =
+        typeof item?.title === 'string' && item.title.trim()
+          ? item.title.trim()
+          : `${incidentType.charAt(0).toUpperCase() + incidentType.slice(1)} Incident`;
+      const { incident, created, deduplicated } = IncidentService.upsertOfflineIncident({
+        id: typeof item?.id === 'string' ? item.id : undefined,
+        idempotencyKey: typeof item?.idempotencyKey === 'string' ? item.idempotencyKey : undefined,
+        incidentType,
+        title,
+        description: typeof item?.description === 'string' ? item.description : '',
+        priority: ['P1', 'P2', 'P3', 'P4'].includes(item?.priority) ? item.priority : undefined,
+        lat: typeof item?.locationLat === 'number' ? item.locationLat : typeof item?.lat === 'number' ? item.lat : null,
+        lng: typeof item?.locationLng === 'number' ? item.locationLng : typeof item?.lng === 'number' ? item.lng : null,
+        peopleAffected: item?.peopleAffected != null ? Number(item.peopleAffected) : 0,
+        photoData: typeof item?.photoData === 'string' ? item.photoData : null,
+        reporterId:
+          typeof item?.reporterId === 'string' && item.reporterId.trim() ? item.reporterId.trim() : req.user.id,
+        districtId: scope.districtId,
+        timestamp: typeof item?.timestamp === 'number' ? item.timestamp : undefined,
+        relayedVia: item?.relayedVia ?? item?.relayedByPeers ?? null,
+        sourceDeviceId: typeof item?.originDeviceId === 'string' ? item.originDeviceId : null
+      });
+      if (created) createdCount += 1;
+      else mergedCount += 1;
+      broadcastIncidentToHierarchy(socketManager, incident);
+      results.push({ id: incident.id, incident, created, deduplicated });
+    }
+
+    res.json({
+      success: true,
+      createdCount,
+      mergedCount,
+      results
+    });
+  } catch (error) {
+    return handleApiError(res, error, 'Failed to sync offline incidents.');
   }
 });
 

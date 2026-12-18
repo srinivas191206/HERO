@@ -2,6 +2,8 @@ import { localDb } from '../queue/OfflineDatabase';
 import { clientPriorityEngine, ITransport } from '../priority/PriorityEngine';
 import { clientEventBus } from '../events/EventBus';
 import { Message, Incident, User, Evidence } from '../../types';
+import { peerRelayService } from '../mesh/PeerRelayService';
+import { SocketTransportProvider } from './SocketTransportProvider';
 
 import { safeRandomUUID } from '../../utils/uuid';
 
@@ -44,6 +46,10 @@ export class CommunicationEngine {
       priority,
       timestamp,
       isBroadcast: msgInput.isBroadcast,
+      deliveryStatus: 'queued',
+      deliveredAt: null,
+      readAt: null,
+      readBy: null,
       syncStatus: 'queued'
     };
 
@@ -57,10 +63,55 @@ export class CommunicationEngine {
       message
     );
 
+    // 3. Also relay over Nearby Connections if peer mesh is active
+    void peerRelayService.relayChatMessage(message);
+
     // Publish internal message sent event
     clientEventBus.publish('message:local_created', message);
 
     return message;
+  }
+
+  async markMessagesRead(
+    readerId: string,
+    messageIds: string[],
+    backendUrl?: string,
+    token?: string | null
+  ): Promise<void> {
+    if (!messageIds.length) return;
+    const now = Date.now();
+
+    for (const id of messageIds) {
+      await peerRelayService.applyReceiptLocally({
+        id,
+        deliveryStatus: 'read',
+        deliveredAt: now,
+        readAt: now,
+        readBy: readerId
+      });
+      await peerRelayService.relayReceipt({
+        id,
+        deliveryStatus: 'read',
+        deliveredAt: now,
+        readAt: now,
+        readBy: readerId
+      });
+    }
+
+    if (this.transport && this.transport.isConnected() && this.transport instanceof SocketTransportProvider) {
+      this.transport.sendReadReceipts(messageIds);
+    }
+
+    if (backendUrl && token) {
+      fetch(`${backendUrl}/api/messages/read`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ messageIds })
+      }).catch(() => {});
+    }
   }
 
   // P1: Send SOS Beacon (Immediate Preemption — bypasses queue delay when online)

@@ -22,7 +22,10 @@ import { OfficerStatus, Message, Evidence, User, Incident, PoliceStation } from 
 import { extractReporterPhone, extractSosBreadcrumbs } from '../../utils/sosTrailUtils';
 import { computeNavigationVector } from '../../utils/offlineMapUtils';
 import { MissionWorkspacePanel } from '../../components/officer/MissionWorkspacePanel';
+import { OfflineIncidentReportPanel } from '../../components/officer/OfflineIncidentReportPanel';
 import { MissionOfflineQueue, PendingMissionAction } from '../../services/mission/MissionOfflineQueue';
+import { peerRelayService, OfflineIncidentRecord } from '../../services/mesh/PeerRelayService';
+import { NearbyPeerStatus } from '../../plugins/HeroNearbyPeerPlugin';
 import { AssignmentStatus, EnrichedAssignment, IncidentTimelineRecord } from '../../types';
 
 export default function OfficerDashboard() {
@@ -30,7 +33,7 @@ export default function OfficerDashboard() {
   const { user, logout, token, isAuthenticated, isLoading, isForcedOffline, updateUserStatus, updateUserBattery } = useAuth();
   const { isOnline, queueSize, triggerLocalSOS, currentLocation, setCurrentLocation } = useApp();
   
-  const [activeTab, setActiveTab] = useState<'home' | 'map' | 'ptt' | 'messages' | 'evidence'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'report' | 'map' | 'ptt' | 'messages' | 'evidence'>('home');
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
   const [officerStatus, setOfficerStatus] = useState<OfficerStatus>('Available');
   const [localBattery, setLocalBattery] = useState<number>(94);
@@ -82,6 +85,12 @@ export default function OfficerDashboard() {
   const [cameraAvailable, setCameraAvailable] = useState<boolean>(false);
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [capturedThumbnail, setCapturedThumbnail] = useState<string | null>(null);
+
+  // R1 Offline Incident Reporting & Nearby Peer Relay state
+  const [offlineIncidents, setOfflineIncidents] = useState<OfflineIncidentRecord[]>([]);
+  const [peerStatus, setPeerStatus] = useState<NearbyPeerStatus>(() => peerRelayService.getStatus());
+  const [isSyncingPeerIncidents, setIsSyncingPeerIncidents] = useState<boolean>(false);
+  const [peerSyncNotice, setPeerSyncNotice] = useState<string | null>(null);
 
   // Time state
   const [currentTime, setCurrentTime] = useState<string>('00:00');
@@ -569,6 +578,25 @@ export default function OfficerDashboard() {
       localDb.cachedMessages.orderBy('timestamp').toArray().then(setChatMessages);
     });
 
+    const unsubReceipt = clientEventBus.subscribe('message:receipt', (receipt: any) => {
+      if (!receipt?.id) return;
+      setChatMessages(prev =>
+        prev.map(m => {
+          if (m.id !== receipt.id) return m;
+          const isRead = m.deliveryStatus === 'read' || receipt.deliveryStatus === 'read';
+          const nextStatus: 'delivered' | 'read' = isRead ? 'read' : 'delivered';
+          return {
+            ...m,
+            deliveryStatus: nextStatus,
+            deliveredAt: m.deliveredAt || receipt.deliveredAt || Date.now(),
+            readAt: isRead ? (m.readAt || receipt.readAt || Date.now()) : (m.readAt || null),
+            readBy: isRead ? (m.readBy || receipt.readBy || null) : (m.readBy || null),
+            syncStatus: nextStatus
+          };
+        })
+      );
+    });
+
     const handleVoiceStream = (data: any) => {
       if (user && data.senderId === user.id) return;
       if (data.channel && data.channel !== 'Command' && data.channel !== radioChannel) return;
@@ -601,11 +629,80 @@ export default function OfficerDashboard() {
     return () => {
       unsubMsg();
       unsubAck();
+      unsubReceipt();
       unsubVoice();
       unsubStatus();
       unsubInc();
     };
   }, [user]);
+
+  // Initialize R1 PeerRelayService & auto-sync offline/peer-relayed incidents + message receipts on reconnect
+  const syncPeerOfflineData = async () => {
+    if (!token || isForcedOffline) return;
+    setIsSyncingPeerIncidents(true);
+    try {
+      const res = await peerRelayService.syncAllPendingIncidents(getBackendUrl(), token);
+      await peerRelayService.syncPendingMessagesAndReceipts(getBackendUrl(), token);
+      if (res.syncedCount > 0) {
+        setPeerSyncNotice(
+          `Synced ${res.syncedCount} offline incident(s)${res.mergedCount > 0 ? ` (${res.mergedCount} duplicate(s) merged by ID)` : ''}.`
+        );
+        void fetchTelemetry();
+      }
+    } catch (err: any) {
+      setPeerSyncNotice(err?.message || 'Pending sync deferred until node reachable.');
+    } finally {
+      setIsSyncingPeerIncidents(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    setOfflineIncidents(peerRelayService.loadOfflineIncidents());
+    void peerRelayService.init(user.id, user.name);
+
+    const unsubIncList = clientEventBus.subscribe('peer_relay:incidents_changed', (items: OfflineIncidentRecord[]) => {
+      setOfflineIncidents(items);
+    });
+    const unsubPeerStatus = clientEventBus.subscribe('peer_relay:status', (status: NearbyPeerStatus) => {
+      setPeerStatus(status);
+    });
+    const unsubPeerRx = clientEventBus.subscribe('peer_relay:incident_received', (ev: { from?: string }) => {
+      setPeerSyncNotice(`Received relayed incident via Nearby Connections from ${ev?.from || 'peer'}.`);
+    });
+    const unsubOnlinePeer = clientEventBus.subscribe('network:online', () => {
+      void syncPeerOfflineData();
+    });
+
+    return () => {
+      unsubIncList();
+      unsubPeerStatus();
+      unsubPeerRx();
+      unsubOnlinePeer();
+    };
+  }, [user?.id, token, isForcedOffline]);
+
+  useEffect(() => {
+    if (isOnline && token && !isForcedOffline) {
+      void syncPeerOfflineData();
+    }
+  }, [isOnline, token, isForcedOffline]);
+
+  // Emit Read Receipts whenever the officer views incoming messages
+  useEffect(() => {
+    if (activeTab !== 'messages' || !user) return;
+    const unreadIds = chatMessages
+      .filter(m => m.id !== 'm1' && m.senderId !== user.id && m.deliveryStatus !== 'read')
+      .map(m => m.id);
+    if (unreadIds.length > 0) {
+      void clientCommunicationEngine.markMessagesRead(
+        user.id,
+        unreadIds,
+        !isForcedOffline && token ? getBackendUrl() : undefined,
+        token
+      );
+    }
+  }, [activeTab, chatMessages, user?.id, token, isForcedOffline]);
 
   // Request Camera Stream when entering Evidence Tab
   useEffect(() => {
@@ -1352,7 +1449,41 @@ export default function OfficerDashboard() {
           </div>
         )}
 
-        {/* TAB 2: TACTICAL VECTOR MAP (With Offline Tile Cache + Mission Navigation) */}
+        {/* TAB 2: OFFLINE INCIDENT REPORTING & PEER RELAY (R1) */}
+        {activeTab === 'report' && (
+          <OfflineIncidentReportPanel
+            user={user}
+            isOnline={isOnline}
+            currentLocation={currentLocation ? { lat: currentLocation.lat, lng: currentLocation.lng } : null}
+            peerStatus={peerStatus}
+            offlineIncidents={offlineIncidents}
+            onTogglePeerMesh={async () => {
+              if (peerStatus.advertising || peerStatus.discovering) {
+                await peerRelayService.stopMesh();
+              } else {
+                await peerRelayService.startMesh(user.name);
+              }
+            }}
+            onRecordIncident={async input => {
+              await peerRelayService.recordOfflineIncident({
+                ...input,
+                reporterId: user.id,
+                reporterName: user.name,
+                districtId: user.districtId || 'd_eluru'
+              });
+              if (isOnline && token && !isForcedOffline) {
+                await syncPeerOfflineData();
+              } else {
+                setPeerSyncNotice('Incident saved locally & broadcast to nearby peers.');
+              }
+            }}
+            onSyncPending={syncPeerOfflineData}
+            isSyncing={isSyncingPeerIncidents}
+            syncNotice={peerSyncNotice}
+          />
+        )}
+
+        {/* TAB 3: TACTICAL VECTOR MAP (With Offline Tile Cache + Mission Navigation) */}
         {activeTab === 'map' && (() => {
           const selectedAsn =
             assignments.find(a => a.id === selectedAssignmentId) ||
@@ -1598,9 +1729,26 @@ export default function OfficerDashboard() {
                     </div>
                     <div className="flex items-center gap-1.5 text-[8px] text-slate-400 mt-1.5 select-none font-bold font-mono">
                       <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      {isMe && (
-                        <CheckCheck className={`w-3.5 h-3.5 ${msg.syncStatus === 'delivered' ? 'text-emerald-500' : 'text-slate-350'}`} />
-                      )}
+                      {isMe && (() => {
+                        const status = msg.deliveryStatus || (msg.syncStatus === 'read' ? 'read' : msg.syncStatus === 'delivered' ? 'delivered' : 'queued');
+                        if (status === 'read') {
+                          return (
+                            <span className="inline-flex items-center gap-0.5 text-emerald-600 font-sans">
+                              <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
+                              Read
+                            </span>
+                          );
+                        }
+                        if (status === 'delivered') {
+                          return (
+                            <span className="inline-flex items-center gap-0.5 text-sky-600 font-sans">
+                              <CheckCheck className="w-3.5 h-3.5 text-sky-500" />
+                              Delivered
+                            </span>
+                          );
+                        }
+                        return <span className="text-slate-400 font-sans">Queued</span>;
+                      })()}
                     </div>
                   </div>
                 );
@@ -1832,6 +1980,7 @@ export default function OfficerDashboard() {
       <nav className="fixed bottom-0 left-0 right-0 h-20 bg-white/80 backdrop-blur-xl border-t border-slate-200/60 flex items-center justify-around pb-5 z-40 shadow-[0_-8px_30px_rgba(0,0,0,0.06)] select-none">
         {[
           { id: 'home', label: 'Home', icon: Shield },
+          { id: 'report', label: 'Report', icon: AlertTriangle },
           { id: 'map', label: 'Map', icon: MapIcon },
           { id: 'ptt', label: 'Radio', icon: Radio },
           { id: 'messages', label: 'Chat', icon: MessageSquare },

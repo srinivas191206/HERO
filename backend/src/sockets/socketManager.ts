@@ -437,8 +437,8 @@ export class SocketManager {
           }
 
           db.prepare(`
-            INSERT OR IGNORE INTO messages (id, sender_id, recipient_id, team_id, district_id, city_id, police_station_id, body, priority, timestamp, is_broadcast)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT OR IGNORE INTO messages (id, sender_id, recipient_id, team_id, district_id, city_id, police_station_id, body, priority, timestamp, is_broadcast, delivery_status, delivered_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'delivered', ?)
           `).run(
             msg.id,
             userId,
@@ -450,7 +450,8 @@ export class SocketManager {
             msg.body,
             msg.priority,
             timestamp,
-            msg.isBroadcast ? 1 : 0
+            msg.isBroadcast ? 1 : 0,
+            timestamp
           );
 
           const payload = {
@@ -461,7 +462,12 @@ export class SocketManager {
             districtId,
             cityId: targetCityId,
             policeStationId: targetStationId,
-            timestamp
+            timestamp,
+            deliveryStatus: 'delivered' as const,
+            deliveredAt: timestamp,
+            readAt: null,
+            readBy: null,
+            syncStatus: 'delivered' as const
           };
 
           CloudSyncService.enqueue('message', msg.id, districtId, payload);
@@ -489,10 +495,69 @@ export class SocketManager {
 
           this.io.to(this.districtDispatchersRoom(districtId)).emit('message:receive', payload);
 
-          socket.emit('message:ack', { id: msg.id, status: 'delivered', timestamp });
+          socket.emit('message:ack', { id: msg.id, status: 'delivered', deliveredAt: timestamp, timestamp });
+          socket.emit('message:receipt', { id: msg.id, deliveryStatus: 'delivered', deliveredAt: timestamp });
         } catch (error) {
           console.error('Failed to process message socket handler:', error);
           socket.emit('message:ack', { id: msg.id, status: 'failed', error: 'Database error' });
+        }
+      });
+
+      // Handle Message Read Receipts -> mark messages read and notify original sender
+      socket.on('message:read', (data: { id?: string; messageIds?: string[] }) => {
+        try {
+          const ids = Array.isArray(data?.messageIds)
+            ? data.messageIds
+            : typeof data?.id === 'string'
+              ? [data.id]
+              : [];
+          const cleanIds = Array.from(new Set(ids.map(v => (typeof v === 'string' ? v.trim() : '')).filter(Boolean))).slice(0, 100);
+          if (cleanIds.length === 0) return;
+
+          const now = Date.now();
+          for (const msgId of cleanIds) {
+            const row = db
+              .prepare('SELECT id, sender_id as senderId, district_id as districtId, delivered_at as deliveredAt, read_at as readAt, read_by as readBy FROM messages WHERE id = ?')
+              .get(msgId) as
+              | { id: string; senderId: string; districtId: string; deliveredAt: number | null; readAt: number | null; readBy: string | null }
+              | undefined;
+            if (!row || row.senderId === userId) continue;
+            if (role !== 'state_admin' && row.districtId !== districtId) continue;
+
+            const deliveredAt = row.deliveredAt || now;
+            const readAt = row.readAt || now;
+            const readBy = row.readBy || userId;
+
+            db.prepare(`
+              UPDATE messages
+              SET delivery_status = 'read',
+                  delivered_at = COALESCE(delivered_at, ?),
+                  read_at = COALESCE(read_at, ?),
+                  read_by = COALESCE(read_by, ?)
+              WHERE id = ?
+            `).run(deliveredAt, readAt, readBy, row.id);
+
+            db.prepare(`
+              INSERT INTO message_receipts (message_id, user_id, status, delivered_at, read_at)
+              VALUES (?, ?, 'read', ?, ?)
+              ON CONFLICT(message_id, user_id) DO UPDATE SET
+                status = 'read',
+                delivered_at = COALESCE(message_receipts.delivered_at, excluded.delivered_at),
+                read_at = COALESCE(message_receipts.read_at, excluded.read_at)
+            `).run(row.id, userId, deliveredAt, readAt);
+
+            const receiptPayload = {
+              id: row.id,
+              deliveryStatus: 'read' as const,
+              deliveredAt,
+              readAt,
+              readBy
+            };
+            this.io.to(this.userRoom(row.senderId)).emit('message:receipt', receiptPayload);
+            this.io.to(this.districtDispatchersRoom(row.districtId)).emit('message:receipt', receiptPayload);
+          }
+        } catch (error) {
+          console.error('Failed to process message:read handler:', error);
         }
       });
 

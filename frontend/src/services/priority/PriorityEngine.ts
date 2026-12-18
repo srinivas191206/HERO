@@ -166,7 +166,14 @@ export class PriorityEngine {
 
       // Handle custom caching resolutions upon sync completion
       if (item.type === 'message') {
-        await localDb.cachedMessages.update(item.payload.id, { syncStatus: 'delivered' });
+        const existingMsg = await localDb.cachedMessages.get(item.payload.id).catch(() => null);
+        if (existingMsg?.deliveryStatus !== 'read') {
+          await localDb.cachedMessages.update(item.payload.id, {
+            deliveryStatus: 'delivered',
+            deliveredAt: existingMsg?.deliveredAt || Date.now(),
+            syncStatus: 'delivered'
+          });
+        }
         clientEventBus.publish('message:synced', { id: item.payload.id });
       } else if (item.type === 'evidence') {
         await localDb.cachedEvidence.update(item.payload.id, { syncStatus: 'delivered' });

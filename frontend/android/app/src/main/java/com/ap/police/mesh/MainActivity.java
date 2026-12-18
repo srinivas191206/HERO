@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(HeroSmsGatewayPlugin.class);
+        registerPlugin(HeroNearbyPeerPlugin.class);
         super.onCreate(savedInstanceState);
         requestPermissionsIfNecessary();
     }

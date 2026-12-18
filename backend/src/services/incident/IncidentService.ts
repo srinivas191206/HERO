@@ -232,6 +232,10 @@ const INCIDENT_SELECT_COLUMNS = `
   id,
   COALESCE(reference_number, 'INC-' || UPPER(SUBSTR(REPLACE(id, '-', ''), 1, 10))) as referenceNumber,
   title, description, category,
+  incident_type as incidentType,
+  COALESCE(people_affected, 0) as peopleAffected,
+  photo_data as photoData,
+  idempotency_key as idempotencyKey,
   COALESCE(source_classification, 'system') as sourceClassification,
   priority, status,
   COALESCE(lifecycle_state, 'received') as lifecycleState,
@@ -427,6 +431,282 @@ export class IncidentService {
 
     CloudSyncService.enqueue('incident', id, resolvedDistrictId, created);
     return created;
+  }
+
+  /**
+   * Idempotent upsert & ID-based merge for offline-created and peer-relayed field incidents.
+   * Preserves client-generated incident IDs so multiple phones relaying the same incident merge cleanly.
+   */
+  static upsertOfflineIncident(input: {
+    id?: string;
+    idempotencyKey?: string;
+    incidentType?: string;
+    title: string;
+    description?: string;
+    priority?: 'P1' | 'P2' | 'P3' | 'P4';
+    lat?: number | null;
+    lng?: number | null;
+    peopleAffected?: number | null;
+    photoData?: string | null;
+    reporterId: string;
+    districtId?: string;
+    timestamp?: number;
+    relayedVia?: string[] | string | null;
+    sourceDeviceId?: string | null;
+  }): { incident: Incident; created: boolean; deduplicated: boolean } {
+    const cleanId = (input.id || '').trim() || `inc_${crypto.randomUUID()}`;
+    const cleanIdem = (input.idempotencyKey || '').trim() || cleanId;
+    const timestamp = normalizeEpochMs(input.timestamp);
+    const now = Date.now();
+    const lat = typeof input.lat === 'number' && Number.isFinite(input.lat) ? input.lat : null;
+    const lng = typeof input.lng === 'number' && Number.isFinite(input.lng) ? input.lng : null;
+    const peopleAffected =
+      typeof input.peopleAffected === 'number' && Number.isFinite(input.peopleAffected)
+        ? Math.max(0, Math.round(input.peopleAffected))
+        : 0;
+    const incidentType = (input.incidentType || 'other').trim() || 'other';
+    const photoData = typeof input.photoData === 'string' && input.photoData.trim() ? input.photoData.trim() : null;
+    const priority: Incident['priority'] =
+      input.priority && ['P1', 'P2', 'P3', 'P4'].includes(input.priority)
+        ? input.priority
+        : peopleAffected >= 10 || incidentType === 'collapse' || incidentType === 'fire'
+          ? 'P1'
+          : peopleAffected >= 3 || incidentType === 'medical' || incidentType === 'accident' || incidentType === 'flood'
+            ? 'P2'
+            : 'P3';
+
+    const existingRow = db
+      .prepare(
+        `SELECT ${INCIDENT_SELECT_COLUMNS}
+         FROM incidents
+         WHERE id = ? OR (idempotency_key IS NOT NULL AND idempotency_key = ?)
+         LIMIT 1`
+      )
+      .get(cleanId, cleanIdem) as Incident | undefined;
+
+    if (existingRow) {
+      const mergedPeopleAffected = Math.max(existingRow.peopleAffected ?? 0, peopleAffected);
+      const mergedDescription =
+        existingRow.description && existingRow.description.trim().length >= (input.description || '').trim().length
+          ? existingRow.description
+          : (input.description || existingRow.description || '').trim();
+      const mergedPhoto = existingRow.photoData || photoData;
+      const mergedLat = existingRow.locationLat ?? lat;
+      const mergedLng = existingRow.locationLng ?? lng;
+      const mergedType = existingRow.incidentType || incidentType;
+
+      const relayLabel = Array.isArray(input.relayedVia)
+        ? input.relayedVia.join(' -> ')
+        : typeof input.relayedVia === 'string' && input.relayedVia.trim()
+          ? input.relayedVia.trim()
+          : input.sourceDeviceId || 'peer_sync';
+
+      const timeline = parseTimelineSafe(existingRow.timeline);
+      const mergeNote = `Merged duplicate sync by ID (${cleanId}) via ${relayLabel}`;
+      if (!timeline.some(t => t.event === mergeNote)) {
+        timeline.push({
+          timestamp: now,
+          lat: mergedLat,
+          lng: mergedLng,
+          event: mergeNote
+        });
+      }
+
+      db.prepare(`
+        UPDATE incidents
+        SET incident_type = COALESCE(incident_type, ?),
+            people_affected = ?,
+            description = ?,
+            photo_data = COALESCE(photo_data, ?),
+            location_lat = COALESCE(location_lat, ?),
+            location_lng = COALESCE(location_lng, ?),
+            updated_at = ?,
+            timeline = ?
+        WHERE id = ?
+      `).run(
+        mergedType,
+        mergedPeopleAffected,
+        mergedDescription,
+        mergedPhoto,
+        mergedLat,
+        mergedLng,
+        now,
+        JSON.stringify(timeline),
+        existingRow.id
+      );
+
+      this.appendTimelineRecord({
+        incidentId: existingRow.id,
+        districtId: existingRow.districtId,
+        cityId: existingRow.cityId || null,
+        policeStationId: existingRow.policeStationId || null,
+        actorId: input.reporterId,
+        eventType: 'incident.merged_by_id',
+        summary: mergeNote,
+        details: { id: cleanId, idempotencyKey: cleanIdem, peopleAffected: mergedPeopleAffected, relayLabel },
+        occurredAt: now
+      });
+
+      if (photoData) {
+        const evId = `ev_${existingRow.id}_photo`;
+        const cleanB64 = photoData.includes(',') ? photoData.split(',')[1] : photoData;
+        const hash = crypto.createHash('sha256').update(Buffer.from(cleanB64, 'base64')).digest('hex');
+        db.prepare(`
+          INSERT OR IGNORE INTO evidence (
+            id, officer_id, incident_id, idempotency_key, district_id, description, file_path, hash, hash_verified, location_lat, location_lng, timestamp
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+        `).run(
+          evId,
+          input.reporterId,
+          existingRow.id,
+          evId,
+          existingRow.districtId,
+          `Offline incident photo (${mergedType})`,
+          photoData,
+          hash,
+          mergedLat,
+          mergedLng,
+          timestamp
+        );
+      }
+
+      const merged = this.getIncidentById(existingRow.id)!;
+      return { incident: merged, created: false, deduplicated: true };
+    }
+
+    const reporter = db
+      .prepare('SELECT district_id as districtId, city_id as cityId, police_station_id as policeStationId FROM users WHERE id = ?')
+      .get(input.reporterId) as
+      | { districtId: string; cityId?: string | null; policeStationId?: string | null }
+      | undefined;
+
+    const matchedStation = StationDirectoryService.matchStationByCoords(lat, lng, input.districtId || reporter?.districtId);
+    const resolvedDistrictId = input.districtId || matchedStation?.districtId || reporter?.districtId || getActiveDistrictId();
+    const resolvedStationId = matchedStation?.stationId || reporter?.policeStationId || null;
+    const stationDetails = resolvedStationId ? StationDirectoryService.getStationById(resolvedStationId) : null;
+    const resolvedStationName = matchedStation?.stationName || stationDetails?.name || null;
+    const resolvedCityId = matchedStation?.cityId || stationDetails?.cityId || reporter?.cityId || null;
+    const resolvedCityName =
+      matchedStation?.cityName ||
+      stationDetails?.cityName ||
+      (resolvedCityId ? StationDirectoryService.getCityById(resolvedCityId)?.name || null : null);
+
+    const referenceNumber = generateReferenceNumber(cleanId);
+    const urgency = mapPriorityToUrgency(priority);
+    const lifecycleState: IncidentLifecycleState = resolvedStationId
+      ? 'assigned_to_station'
+      : resolvedCityId
+        ? 'assigned_to_city'
+        : 'received';
+
+    const relayNote = input.relayedVia
+      ? ` (relayed via ${Array.isArray(input.relayedVia) ? input.relayedVia.join(' -> ') : input.relayedVia})`
+      : '';
+    const initialTimeline: TimelineEntry[] = [
+      {
+        timestamp,
+        lat,
+        lng,
+        event: `Offline incident recorded [${incidentType}] (${peopleAffected} affected)${relayNote}`
+      }
+    ];
+
+    const metadataJson = JSON.stringify({
+      incidentType,
+      peopleAffected,
+      relayedVia: input.relayedVia ?? null,
+      sourceDeviceId: input.sourceDeviceId ?? null,
+      offlineRecordedAt: timestamp
+    });
+
+    db.prepare(`
+      INSERT INTO incidents (
+        id, reference_number, title, description, category, incident_type, people_affected, photo_data, idempotency_key,
+        source_classification, priority, status, lifecycle_state, urgency, confidence, delivery_status,
+        location_lat, location_lng, location_timestamp, reporter_id, assignee_id,
+        district_id, city_id, city_name, police_station_id, police_station_name,
+        timestamp, updated_at, timeline, metadata
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, 'unknown', 'backend_received', ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      cleanId,
+      referenceNumber,
+      input.title,
+      (input.description || '').trim(),
+      incidentType,
+      incidentType,
+      peopleAffected,
+      photoData,
+      cleanIdem,
+      'officer_field',
+      priority,
+      lifecycleState,
+      urgency,
+      lat,
+      lng,
+      timestamp,
+      input.reporterId,
+      resolvedDistrictId,
+      resolvedCityId,
+      resolvedCityName,
+      resolvedStationId,
+      resolvedStationName,
+      timestamp,
+      now,
+      JSON.stringify(initialTimeline),
+      metadataJson
+    );
+
+    if (photoData) {
+      const evId = `ev_${cleanId}_photo`;
+      const cleanB64 = photoData.includes(',') ? photoData.split(',')[1] : photoData;
+      const hash = crypto.createHash('sha256').update(Buffer.from(cleanB64, 'base64')).digest('hex');
+      db.prepare(`
+        INSERT OR IGNORE INTO evidence (
+          id, officer_id, incident_id, idempotency_key, district_id, description, file_path, hash, hash_verified, location_lat, location_lng, timestamp
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+      `).run(
+        evId,
+        input.reporterId,
+        cleanId,
+        evId,
+        resolvedDistrictId,
+        `Offline incident photo (${incidentType})`,
+        photoData,
+        hash,
+        lat,
+        lng,
+        timestamp
+      );
+    }
+
+    AuditService.log(
+      reporter ? input.reporterId : null,
+      `Offline incident synced: [${priority}/${incidentType}] "${input.title}" (${peopleAffected} affected, ID: ${cleanId})`,
+      null,
+      resolvedDistrictId
+    );
+
+    this.appendTimelineRecord({
+      incidentId: cleanId,
+      districtId: resolvedDistrictId,
+      cityId: resolvedCityId,
+      policeStationId: resolvedStationId,
+      actorId: input.reporterId,
+      eventType: 'incident.created',
+      summary: `Incident ${referenceNumber} created (${incidentType}, ${peopleAffected} affected)${relayNote}`,
+      details: { priority, urgency, lifecycleState, incidentType, peopleAffected, lat, lng, relayedVia: input.relayedVia ?? null },
+      occurredAt: timestamp
+    });
+
+    const created = this.getIncidentById(cleanId)!;
+    if (resolvedStationId && resolvedStationName) {
+      this.emitAutoDispatchBriefing(created, resolvedDistrictId, resolvedStationId, resolvedStationName, input.reporterId);
+    }
+    CloudSyncService.enqueue('incident', cleanId, resolvedDistrictId, created);
+    return { incident: created, created: true, deduplicated: false };
   }
 
   static createOperationalIncident(input: {

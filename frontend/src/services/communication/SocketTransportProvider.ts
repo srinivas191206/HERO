@@ -72,6 +72,12 @@ export class SocketTransportProvider implements ITransport {
     this.initSocketListeners();
   }
 
+  sendReadReceipts(messageIds: string[]) {
+    if (this.socket && this.connected && messageIds.length > 0) {
+      this.socket.emit('message:read', { messageIds });
+    }
+  }
+
   disconnect() {
     if (this.socket) {
       this.socket.disconnect();
@@ -139,12 +145,40 @@ export class SocketTransportProvider implements ITransport {
     // Listen for incoming messages
     this.socket.on('message:receive', async (msg: any) => {
       console.log(`[SocketTransport] Received message from ${msg.senderId}`);
-      // Cache locally
+      const status = msg.deliveryStatus === 'read' ? 'read' : 'delivered';
       await localDb.cachedMessages.put({
         ...msg,
-        syncStatus: 'delivered'
+        deliveryStatus: status,
+        deliveredAt: msg.deliveredAt || Date.now(),
+        syncStatus: status
       });
-      clientEventBus.publish('message:received', msg);
+      clientEventBus.publish('message:received', {
+        ...msg,
+        deliveryStatus: status,
+        deliveredAt: msg.deliveredAt || Date.now(),
+        syncStatus: status
+      });
+    });
+
+    // Listen for delivered / read message receipts
+    this.socket.on('message:receipt', async (receipt: { id: string; deliveryStatus: 'delivered' | 'read'; deliveredAt?: number | null; readAt?: number | null; readBy?: string | null }) => {
+      if (!receipt?.id) return;
+      const existing = await localDb.cachedMessages.get(receipt.id).catch(() => null);
+      const isRead = existing?.deliveryStatus === 'read' || receipt.deliveryStatus === 'read';
+      const nextStatus: 'delivered' | 'read' = isRead ? 'read' : 'delivered';
+      if (existing) {
+        await localDb.cachedMessages.update(receipt.id, {
+          deliveryStatus: nextStatus,
+          deliveredAt: existing.deliveredAt || receipt.deliveredAt || Date.now(),
+          readAt: isRead ? (existing.readAt || receipt.readAt || Date.now()) : (existing.readAt || null),
+          readBy: isRead ? (existing.readBy || receipt.readBy || null) : (existing.readBy || null),
+          syncStatus: nextStatus
+        }).catch(() => {});
+      }
+      clientEventBus.publish('message:receipt', {
+        ...receipt,
+        deliveryStatus: nextStatus
+      });
     });
 
     // Listen for critical SOS broadcasts (P1 alerts) — publish immediately for zero-latency alarm

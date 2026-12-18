@@ -851,9 +851,17 @@ export function initDatabase() {
   ensureColumn('incidents', 'closed_at', 'INTEGER');
   ensureColumn('incidents', 'merged_into_incident_id', 'TEXT');
   ensureColumn('incidents', 'metadata', 'TEXT');
+  ensureColumn('incidents', 'incident_type', 'TEXT');
+  ensureColumn('incidents', 'people_affected', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('incidents', 'photo_data', 'TEXT');
+  ensureColumn('incidents', 'idempotency_key', 'TEXT');
   ensureColumn('messages', 'district_id', "TEXT NOT NULL DEFAULT 'd_eluru'");
   ensureColumn('messages', 'city_id', 'TEXT REFERENCES cities(id) ON DELETE SET NULL');
   ensureColumn('messages', 'police_station_id', 'TEXT');
+  ensureColumn('messages', 'delivery_status', "TEXT NOT NULL DEFAULT 'delivered'");
+  ensureColumn('messages', 'delivered_at', 'INTEGER');
+  ensureColumn('messages', 'read_at', 'INTEGER');
+  ensureColumn('messages', 'read_by', 'TEXT');
   ensureColumn('evidence', 'district_id', "TEXT NOT NULL DEFAULT 'd_eluru'");
   ensureColumn('evidence', 'hash_verified', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('evidence', 'assignment_id', 'TEXT');
@@ -898,6 +906,16 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_incidents_station ON incidents(police_station_id, status, priority);
     CREATE INDEX IF NOT EXISTS idx_incidents_lifecycle ON incidents(lifecycle_state, urgency, confidence);
     CREATE INDEX IF NOT EXISTS idx_incidents_merged ON incidents(merged_into_incident_id);
+    CREATE INDEX IF NOT EXISTS idx_incidents_idempotency ON incidents(idempotency_key);
+    CREATE TABLE IF NOT EXISTS message_receipts (
+      message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('delivered', 'read')),
+      delivered_at INTEGER,
+      read_at INTEGER,
+      PRIMARY KEY (message_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_message_receipts_msg ON message_receipts(message_id, status);
     CREATE INDEX IF NOT EXISTS idx_events_idempotency ON events(idempotency_key);
     CREATE INDEX IF NOT EXISTS idx_events_incident ON events(incident_id, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS idx_events_scope ON events(district_id, city_id, police_station_id, received_at DESC);

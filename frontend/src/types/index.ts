@@ -393,6 +393,10 @@ export interface Incident {
   title: string;
   description: string;
   category?: string | null;
+  incidentType?: string | null;
+  peopleAffected?: number | null;
+  photoData?: string | null;
+  idempotencyKey?: string | null;
   sourceClassification?: EventSourceType | string | null;
   priority: 'P1' | 'P2' | 'P3' | 'P4';
   status: 'Open' | 'Dispatched' | 'Resolved' | 'Closed';
@@ -442,7 +446,11 @@ export interface Message {
   priority: number;
   timestamp: number;
   isBroadcast: boolean;
-  syncStatus?: 'queued' | 'delivered' | 'failed';
+  deliveryStatus?: 'queued' | 'delivered' | 'read';
+  deliveredAt?: number | null;
+  readAt?: number | null;
+  readBy?: string | null;
+  syncStatus?: 'queued' | 'delivered' | 'read' | 'failed';
 }
 
 export interface Evidence {
