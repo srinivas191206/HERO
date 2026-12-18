@@ -172,7 +172,9 @@ export class SocketManager {
           // Station Commanders strictly join their own station room (never district:dispatchers)
           if (policeStationId) socket.join(this.stationRoom(policeStationId));
         } else {
-          // Field Officers strictly join their assigned team and station rooms (never district:dispatchers or city admin rooms)
+          // Field Officers join their assigned team/station/city rooms plus district radio room for officer-to-officer PTT
+          socket.join(this.districtGlobalRoom(districtId));
+          if (cityId) socket.join(this.cityRoom(cityId));
           if (teamId) socket.join(this.districtTeamRoom(districtId, teamId));
           if (policeStationId) socket.join(this.stationRoom(policeStationId));
         }
@@ -733,12 +735,14 @@ export class SocketManager {
         };
         if (targetStation) {
           this.io.to(this.stationRoom(targetStation)).emit('voice:stream', voicePayload);
+          if (teamId) this.io.to(this.districtTeamRoom(districtId, teamId)).emit('voice:stream', voicePayload);
           if (cityId) this.io.to(this.cityRoom(cityId)).emit('voice:stream', voicePayload);
           this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
         } else if (cityId && isCityRole(role)) {
           this.io.to(this.cityRoom(cityId)).emit('voice:stream', voicePayload);
           this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
         } else {
+          if (teamId) this.io.to(this.districtTeamRoom(districtId, teamId)).emit('voice:stream', voicePayload);
           this.io.to(this.districtGlobalRoom(districtId)).emit('voice:stream', voicePayload);
         }
       });

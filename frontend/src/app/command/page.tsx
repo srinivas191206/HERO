@@ -1210,8 +1210,27 @@ export default function CommandCenterDashboard() {
 
               <HUDPanel title="CRYPTOGRAPHIC FIELD EVIDENCE DECK" subtitle="Synchronized Captures & SHA-256 Verification">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                  {evidenceLogs.map(ev => (
+                  {evidenceLogs.map(ev => {
+                    const mediaSrc = ev.previewDataUri || ev.imageData || ev.fileUrl || '';
+                    const isAudio = ev.mediaType === 'audio' || mediaSrc.startsWith('data:audio/');
+                    const isVideo = ev.mediaType === 'video' || mediaSrc.startsWith('data:video/');
+                    return (
                     <div key={ev.id} className="border border-slate-200 bg-white rounded-2xl overflow-hidden">
+                      {mediaSrc && (
+                        <div className="bg-slate-950/5 border-b border-slate-100 flex items-center justify-center">
+                          {isAudio ? (
+                            <audio controls src={mediaSrc} className="w-full p-2" />
+                          ) : isVideo ? (
+                            <video controls src={mediaSrc} className="w-full max-h-48 object-contain" />
+                          ) : (
+                            <img
+                              src={mediaSrc}
+                              alt={ev.description || 'Field evidence capture'}
+                              className="w-full max-h-48 object-contain bg-slate-50"
+                            />
+                          )}
+                        </div>
+                      )}
                       <div className="p-3.5 space-y-2">
                         <div className="font-bold text-slate-900">{ev.description}</div>
                         <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
@@ -1238,7 +1257,8 @@ export default function CommandCenterDashboard() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                   {evidenceLogs.length === 0 && (
                     <div className="col-span-3 text-center py-8 text-slate-400">
                       No field evidence captures recorded for this District yet.
