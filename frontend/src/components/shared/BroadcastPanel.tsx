@@ -68,13 +68,13 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
         .sort((a: any, b: any) => (b.timestamp || 0) - (a.timestamp || 0))
         .slice(0, 10);
       setBroadcasts(rows);
-      if (rows.length > 0 && !selectedId) {
-        setSelectedId(rows[0].id);
+      if (rows.length > 0) {
+        setSelectedId(prev => prev || rows[0].id);
       }
     } catch {
       // Offline / unreachable
     }
-  }, [token, selectedId]);
+  }, [token]);
 
   const loadReceipts = useCallback(
     async (msgId: string) => {

@@ -22,3 +22,13 @@ create table if not exists public.message_receipts (
   read_at bigint,
   primary key (message_id, user_id)
 );
+
+alter table public.message_receipts enable row level security;
+
+drop policy if exists "state_admin_all_message_receipts" on public.message_receipts;
+create policy "state_admin_all_message_receipts"
+  on public.message_receipts
+  for all
+  to authenticated
+  using (public.is_state_admin())
+  with check (public.is_state_admin());

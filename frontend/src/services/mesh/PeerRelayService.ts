@@ -585,22 +585,27 @@ class PeerRelayManager {
 
     if (messages.length === 0 && receipts.length === 0) return;
 
+    const receiptsToSend = receipts.slice(0, 150);
     const res = await fetchImpl(`${backendUrl}/api/sync/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({ messages: messages.slice(0, 100), receipts: receipts.slice(0, 150) })
+      body: JSON.stringify({ messages: messages.slice(0, 100), receipts: receiptsToSend })
     });
     if (!res.ok) return;
 
     const data = await res.json().catch(() => ({}));
     if (Array.isArray(data?.syncedReceipts)) {
+      const ackedIds = new Set<string>();
       for (const r of data.syncedReceipts) {
         await this.applyReceiptLocally(r);
+        if (r?.id) ackedIds.add(String(r.id));
       }
-      this.savePendingReceipts([]);
+      // Remove only receipts confirmed in this sync so queued items >150 or added mid-flight are preserved
+      const remaining = this.loadPendingReceipts().filter(r => !ackedIds.has(String(r.id)));
+      this.savePendingReceipts(remaining);
     }
   }
 }

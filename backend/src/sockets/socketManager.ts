@@ -499,12 +499,13 @@ export class SocketManager {
                 .prepare(`SELECT id FROM users WHERE ${officerConds.join(' AND ')}`)
                 .all(...officerParams) as Array<{ id: string }>;
               const insReceipt = db.prepare(`
-                INSERT OR IGNORE INTO message_receipts (message_id, user_id, delivery_status, delivered_at, updated_at)
-                VALUES (?, ?, 'delivered', ?, ?)
+                INSERT INTO message_receipts (message_id, user_id, status, delivered_at, read_at)
+                VALUES (?, ?, 'delivered', ?, NULL)
+                ON CONFLICT(message_id, user_id) DO NOTHING
               `);
               for (const off of scopedOfficers) {
                 if (this.userSockets.has(off.id)) {
-                  insReceipt.run(msg.id, off.id, timestamp, timestamp);
+                  insReceipt.run(msg.id, off.id, timestamp);
                 }
               }
             } catch {
@@ -909,7 +910,6 @@ export class SocketManager {
         const conn = this.connections.get(socket.id);
         if (conn) {
           console.log(`User ${conn.userId} disconnected socket ${socket.id}`);
-          db.prepare("UPDATE users SET status = 'Offline' WHERE id = ?").run(conn.userId);
 
           for (const room of socket.rooms) {
             if (room !== socket.id) {
@@ -918,24 +918,40 @@ export class SocketManager {
           }
 
           this.connections.delete(socket.id);
+          // Only mark user Offline if no other active tab/device socket remains open
+          let remainingSocketId: string | null = null;
+          for (const [sid, c] of this.connections.entries()) {
+            if (c.userId === conn.userId) {
+              remainingSocketId = sid;
+              break;
+            }
+          }
           if (this.userSockets.get(conn.userId) === socket.id) {
-            this.userSockets.delete(conn.userId);
+            if (remainingSocketId) {
+              this.userSockets.set(conn.userId, remainingSocketId);
+            } else {
+              this.userSockets.delete(conn.userId);
+            }
           }
 
-          const offPayload = {
-            userId: conn.userId,
-            districtId: conn.districtId,
-            cityId: conn.cityId,
-            policeStationId: conn.policeStationId,
-            status: 'Offline',
-            lastHeartbeat: Date.now()
-          };
-          this.emitScopedEvent('officer:status_change', offPayload, {
-            districtId: conn.districtId,
-            cityId: conn.cityId,
-            policeStationId: conn.policeStationId,
-            teamId: conn.teamId
-          });
+          if (!remainingSocketId) {
+            db.prepare("UPDATE users SET status = 'Offline' WHERE id = ?").run(conn.userId);
+
+            const offPayload = {
+              userId: conn.userId,
+              districtId: conn.districtId,
+              cityId: conn.cityId,
+              policeStationId: conn.policeStationId,
+              status: 'Offline',
+              lastHeartbeat: Date.now()
+            };
+            this.emitScopedEvent('officer:status_change', offPayload, {
+              districtId: conn.districtId,
+              cityId: conn.cityId,
+              policeStationId: conn.policeStationId,
+              teamId: conn.teamId
+            });
+          }
 
           AuditService.log(conn.userId, `Socket connection terminated (Socket ID: ${socket.id})`, null, conn.districtId);
         }

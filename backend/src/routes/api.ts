@@ -359,6 +359,7 @@ router.get('/officers', authenticateJWT, (req: AuthenticatedRequest, res: Respon
                network_quality as networkQuality, timestamp,
                ROW_NUMBER() OVER (PARTITION BY officer_id ORDER BY timestamp DESC) as rn
         FROM gps_logs
+        WHERE officer_id IN (SELECT id FROM users WHERE district_id = ? AND role = 'officer')
       )
       SELECT u.id, u.badge_number as badgeNumber, u.name, u.role, u.status, u.battery,
              u.team_id as teamId, t.name as teamName, u.district_id as districtId,
@@ -374,7 +375,7 @@ router.get('/officers', authenticateJWT, (req: AuthenticatedRequest, res: Respon
       LEFT JOIN cities c ON COALESCE(u.city_id, ps.city_id) = c.id
       LEFT JOIN latest_gps g ON g.officer_id = u.id AND g.rn = 1
       WHERE ${conditions.join(' AND ')}
-    `).all(...params) as any[];
+    `).all(scope.districtId, ...params) as any[];
 
     const officersWithLocation = officers.map(({ gpsLat, gpsLng, gpsHeading, gpsSpeed, gpsAccuracy, gpsNetworkQuality, gpsTimestamp, ...off }) => ({
       ...off,

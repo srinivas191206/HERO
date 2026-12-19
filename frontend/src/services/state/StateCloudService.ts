@@ -157,7 +157,7 @@ function buildAnalyticsFromRows(
   let unableToLocateAssignments = 0;
 
   for (const a of assignmentsRaw) {
-    const t = a.target_type || 'officer';
+    const t = a.assignee_type || a.target_type || 'officer';
     assignmentsByType[t] = (assignmentsByType[t] || 0) + 1;
     if (a.status === 'completed') completedAssignments++;
     if (a.status === 'cancelled') cancelledAssignments++;
@@ -273,8 +273,8 @@ export class StateCloudService {
       const activeIncs = distIncs.filter(i => !isIncidentResolved(i));
       const critIncs = activeIncs.filter(isIncidentCritical);
       const distUsers = usersRaw.filter(u => u.district_id === d.id && u.role === 'officer');
-      const avail = distUsers.filter(u => u.status === 'Available' || u.status === 'Online').length;
-      const busy = distUsers.filter(u => u.status === 'Busy' || u.status === 'Dispatched' || u.status === 'Emergency').length;
+      const avail = distUsers.filter(u => u.status === 'Available' || u.status === 'Online' || u.status === 'Patrolling').length;
+      const busy = distUsers.filter(u => u.status === 'Busy' || u.status === 'Assigned' || u.status === 'Dispatched' || u.status === 'Emergency').length;
       const unavail = distUsers.filter(u => u.status === 'Offline' || u.status === 'Unavailable').length;
       const escIncs = activeIncs.filter(i => i.verification_status === 'escalated_state' || i.escalated_at);
 
@@ -383,8 +383,8 @@ export class StateCloudService {
       overview: {
         totalDistricts: districtsRaw.length,
         totalCities: citiesRaw.length,
-        cityJurisdictions: citiesRaw.filter(c => c.city_type !== 'campus').length,
-        campusJurisdictions: citiesRaw.filter(c => c.city_type === 'campus').length,
+        cityJurisdictions: citiesRaw.filter(c => (c.jurisdiction_type || c.city_type) !== 'campus').length,
+        campusJurisdictions: citiesRaw.filter(c => (c.jurisdiction_type || c.city_type) === 'campus').length,
         totalStations: stationsRaw.length,
         mappedStations: mappedStationsTotal,
         unmappedStations: stationsRaw.length - mappedStationsTotal,
@@ -429,7 +429,7 @@ export class StateCloudService {
         sbGet(`incidents?district_id=eq.${enc}&select=*&order=timestamp.desc&limit=200`, accessToken),
         sbGet(`users?district_id=eq.${enc}&select=id,badge_number,name,role,status,last_heartbeat,city_id,police_station_id`, accessToken),
         sbGet(`facilities?district_id=eq.${enc}&select=*`, accessToken),
-        sbGet(`dispatch_assignments?district_id=eq.${enc}&select=id,incident_id,status,target_type`, accessToken)
+        sbGet(`dispatch_assignments?district_id=eq.${enc}&select=id,incident_id,status,assignee_type`, accessToken)
       ]);
 
     const d = districtsRaw[0] || { id: districtId, code: districtId.toUpperCase(), name: districtId, state_name: 'Andhra Pradesh', status: 'online', created_at: Date.now() };
@@ -588,7 +588,7 @@ export class StateCloudService {
     const [districtsRaw, incidentsRaw, assignmentsRaw] = await Promise.all([
       sbGet('districts?select=id,code,name&order=name.asc', accessToken),
       sbGet('incidents?select=*&order=timestamp.desc&limit=500', accessToken),
-      sbGet('dispatch_assignments?select=id,incident_id,district_id,status,target_type', accessToken)
+      sbGet('dispatch_assignments?select=id,incident_id,district_id,status,assignee_type', accessToken)
     ]);
 
     const filtered = incidentsRaw.filter(i => {
@@ -618,8 +618,8 @@ export class StateCloudService {
 
     const officers = usersRaw.filter(u => u.role === 'officer');
     const countStatus = (list: any[]) => {
-      const available = list.filter(u => u.status === 'Available' || u.status === 'Online').length;
-      const busy = list.filter(u => u.status === 'Busy' || u.status === 'Dispatched' || u.status === 'Emergency').length;
+      const available = list.filter(u => u.status === 'Available' || u.status === 'Online' || u.status === 'Patrolling').length;
+      const busy = list.filter(u => u.status === 'Busy' || u.status === 'Assigned' || u.status === 'Dispatched' || u.status === 'Emergency').length;
       const unavailable = list.filter(u => u.status === 'Offline' || u.status === 'Unavailable').length;
       return {
         total: list.length,

@@ -158,7 +158,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
             <input
               type="number"
               value={seed}
-              onChange={(e) => setSeed(Number(e.target.value) || 42)}
+              onChange={(e) => setSeed(e.target.value === '' ? 42 : Number(e.target.value))}
               className="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono text-slate-900"
             />
           </label>

@@ -10,9 +10,13 @@ const HOST = '0.0.0.0';
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.geojson': 'application/geo+json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -44,6 +48,7 @@ const server = http.createServer((req, res) => {
   if (rel === '/') rel = '/index.html';
 
   let target = path.resolve(RESOLVED_OUT_DIR, `.${rel.startsWith('/') ? rel : `/${rel}`}`);
+  let statusCode = 200;
   if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
     const htmlCandidate = path.resolve(RESOLVED_OUT_DIR, `.${rel.replace(/\/$/, '')}.html`);
     if (fs.existsSync(htmlCandidate)) {
@@ -52,6 +57,7 @@ const server = http.createServer((req, res) => {
       target = path.join(target, 'index.html');
     } else {
       target = path.join(RESOLVED_OUT_DIR, '404.html');
+      statusCode = 404;
     }
   }
 
@@ -63,7 +69,7 @@ const server = http.createServer((req, res) => {
   }
 
   const ext = path.extname(target).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+  res.writeHead(statusCode, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
   fs.createReadStream(target).pipe(res);
 });
 
