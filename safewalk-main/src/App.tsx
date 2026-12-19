@@ -14,11 +14,13 @@ import NotFound from "./pages/NotFound";
 
 import MainLayout from "./layouts/MainLayout";
 import { MobilePreview } from "./components/MobilePreview";
+import { LanguageProvider } from "./context/LanguageContext";
 
 const queryClient = new QueryClient();
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
+  <LanguageProvider>
+    <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
@@ -41,6 +43,7 @@ const App = () => (
       </MobilePreview>
     </TooltipProvider>
   </QueryClientProvider>
+  </LanguageProvider>
 );
 
 export default App;

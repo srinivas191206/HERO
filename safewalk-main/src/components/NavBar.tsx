@@ -1,15 +1,17 @@
 import { Home, History, Users, Settings, Info } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { useSafeWalkLanguage } from '../context/LanguageContext';
 
 export const NavBar = () => {
   const location = useLocation();
+  const { t } = useSafeWalkLanguage();
 
   const navItems = [
-    { icon: Home, label: 'Home', path: '/' },
-    { icon: History, label: 'History', path: '/history' },
-    { icon: Users, label: 'Contacts', path: '/contacts' },
-    { icon: Settings, label: 'Settings', path: '/settings' },
-    { icon: Info, label: 'About', path: '/about' },
+    { icon: Home, label: t.nav.home, path: '/' },
+    { icon: History, label: t.nav.history, path: '/history' },
+    { icon: Users, label: t.nav.contacts, path: '/contacts' },
+    { icon: Settings, label: t.nav.settings, path: '/settings' },
+    { icon: Info, label: t.nav.about, path: '/about' },
   ];
 
   return (
@@ -19,7 +21,7 @@ export const NavBar = () => {
           const isActive = location.pathname === path;
           return (
             <Link
-              key={label}
+              key={path}
               to={path}
               className={`flex flex-col items-center gap-1 px-4 py-1 ${isActive
                 ? 'text-primary'

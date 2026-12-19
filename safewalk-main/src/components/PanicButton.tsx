@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
-import { Shield, AlertTriangle } from 'lucide-react';
+import { Shield } from 'lucide-react';
+import { useSafeWalkLanguage } from '../context/LanguageContext';
 
 interface PanicButtonProps {
   onTrigger: () => void;
@@ -9,6 +10,7 @@ interface PanicButtonProps {
 
 export const PanicButton = ({ onTrigger, disabled, isTestMode }: PanicButtonProps) => {
   const [isPressed, setIsPressed] = useState(false);
+  const { t } = useSafeWalkLanguage();
 
   const handlePress = useCallback(() => {
     if (disabled) return;
@@ -44,7 +46,7 @@ export const PanicButton = ({ onTrigger, disabled, isTestMode }: PanicButtonProp
         </span>
         {isTestMode && (
           <span className="text-xs text-primary-foreground/80 font-medium">
-            TEST MODE
+            {t.testMode}
           </span>
         )}
       </button>
@@ -52,7 +54,7 @@ export const PanicButton = ({ onTrigger, disabled, isTestMode }: PanicButtonProp
       {/* Helper text */}
       <div className="absolute -bottom-8 left-0 right-0 text-center animate-fade-in">
         <p className="text-muted-foreground text-[10px] font-black uppercase tracking-[0.2em] opacity-60">
-          Tap to trigger SOS
+          {t.tapForSos}
         </p>
       </div>
     </div>

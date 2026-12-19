@@ -80,10 +80,17 @@ export function createHeroApp() {
 
   app.use(express.json({ limit: '10mb' }));
 
-  // SEC-02: Global rate limiter — 1000/15m in production, 5000/15m in dev (allows live portal polling)
+  // SEC-02: Global rate limiter — configurable via HERO_RATE_LIMIT_MAX; 1000/15m in production, 5000/15m in dev
+  const envRateMax = Number(process.env.HERO_RATE_LIMIT_MAX);
+  const globalRateMax =
+    Number.isFinite(envRateMax) && envRateMax > 0
+      ? Math.round(envRateMax)
+      : process.env.NODE_ENV === 'production'
+        ? 1000
+        : 5000;
   const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: process.env.NODE_ENV === 'production' ? 1000 : 5000,
+    max: globalRateMax,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests. Please try again later.' }

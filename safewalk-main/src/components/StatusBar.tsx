@@ -1,4 +1,5 @@
-import { Wifi, WifiOff, Shield, Mic, MapPin } from 'lucide-react';
+import { Wifi, WifiOff, Mic, MapPin } from 'lucide-react';
+import { useSafeWalkLanguage } from '../context/LanguageContext';
 
 interface StatusBarProps {
   isOnline: boolean;
@@ -13,12 +14,13 @@ export const StatusBar = ({
   locationEnabled,
   guardianActive 
 }: StatusBarProps) => {
+  const { t } = useSafeWalkLanguage();
   return (
     <div className="flex items-center justify-between px-4 py-3 glass-card rounded-2xl">
       <div className="flex items-center gap-2">
         <div className={`w-2 h-2 rounded-full ${guardianActive ? 'bg-accent animate-pulse' : 'bg-muted-foreground'}`} />
         <span className="text-sm font-medium">
-          {guardianActive ? 'Guardian Active' : 'Guardian Off'}
+          {guardianActive ? t.guardianActive : t.guardianOff}
         </span>
       </div>
 
