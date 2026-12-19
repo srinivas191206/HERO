@@ -67,7 +67,7 @@ export const OfflineIncidentReportPanel: React.FC<OfflineIncidentReportPanelProp
   isSyncing,
   syncNotice
 }) => {
-  const { t, speak, formatAlert } = useI18n();
+  const { language, t, speak, formatAlert } = useI18n();
   const [incidentType, setIncidentType] = useState<OfflineIncidentType>('flood');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -135,7 +135,13 @@ export const OfflineIncidentReportPanel: React.FC<OfflineIncidentReportPanelProp
     e.preventDefault();
     setFormError(null);
     if (!title.trim() && !description.trim()) {
-      setFormError('Enter an incident title or field summary before saving.');
+      setFormError(
+        language === 'te'
+          ? 'సేవ్ చేసే ముందు సంఘటన శీర్షిక లేదా సారాంశాన్ని నమోదు చేయండి.'
+          : language === 'hi'
+            ? 'सहेजने से पहले घटना का शीर्षक या विवरण दर्ज करें।'
+            : 'Enter an incident title or field summary before saving.'
+      );
       return;
     }
 
@@ -143,7 +149,7 @@ export const OfflineIncidentReportPanel: React.FC<OfflineIncidentReportPanelProp
     try {
       await onRecordIncident({
         incidentType,
-        title: title.trim() || `${INCIDENT_TYPE_OPTIONS.find(o => o.value === incidentType)?.label || incidentType}`,
+        title: title.trim() || `${t.officer.incidentTypes[incidentType] || INCIDENT_TYPE_OPTIONS.find(o => o.value === incidentType)?.label || incidentType}`,
         description: description.trim(),
         locationLat: resolvedLat,
         locationLng: resolvedLng,
@@ -156,7 +162,14 @@ export const OfflineIncidentReportPanel: React.FC<OfflineIncidentReportPanelProp
       setPhotoData(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err: any) {
-      setFormError(err?.message || 'Failed to save incident.');
+      setFormError(
+        err?.message ||
+          (language === 'te'
+            ? 'సంఘటనను సేవ్ చేయలేకపోయాము.'
+            : language === 'hi'
+              ? 'घटना सहेजने में विफल।'
+              : 'Failed to save incident.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -364,7 +377,11 @@ export const OfflineIncidentReportPanel: React.FC<OfflineIncidentReportPanelProp
             <span className="text-[10px] font-mono font-bold text-slate-700">
               {currentLocation
                 ? `GPS: ${currentLocation.lat.toFixed(5)}, ${currentLocation.lng.toFixed(5)}`
-                : 'Manual / Acquiring GPS'}
+                : language === 'te'
+                  ? 'మాన్యువల్ / GPS పొందుతోంది'
+                  : language === 'hi'
+                    ? 'मैनुअल / GPS खोज रहा है'
+                    : 'Manual / Acquiring GPS'}
             </span>
           </div>
           {!currentLocation && (
@@ -373,14 +390,14 @@ export const OfflineIncidentReportPanel: React.FC<OfflineIncidentReportPanelProp
                 type="text"
                 value={manualLat}
                 onChange={e => setManualLat(e.target.value)}
-                placeholder="Latitude (e.g. 16.7107)"
+                placeholder={language === 'te' ? 'అక్షాంశం (ఉదా. 16.7107)' : language === 'hi' ? 'अक्षांश (उदा. 16.7107)' : 'Latitude (e.g. 16.7107)'}
                 className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-800"
               />
               <input
                 type="text"
                 value={manualLng}
                 onChange={e => setManualLng(e.target.value)}
-                placeholder="Longitude (e.g. 81.0952)"
+                placeholder={language === 'te' ? 'రేఖాంశం (ఉదా. 81.0952)' : language === 'hi' ? 'देशांतर (उदा. 81.0952)' : 'Longitude (e.g. 81.0952)'}
                 className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-800"
               />
             </div>

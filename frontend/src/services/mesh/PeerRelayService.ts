@@ -83,7 +83,18 @@ function writeJson(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore storage quota issues in restricted WebViews
+    // On storage quota pressure, prune embedded photos from already-synced offline incidents first
+    if (key === OFFLINE_INCIDENTS_KEY && Array.isArray(value)) {
+      try {
+        const compacted = (value as OfflineIncidentRecord[]).map((item) =>
+          item.syncStatus === 'synced' && item.photoData ? { ...item, photoData: null } : item
+        );
+        window.localStorage.setItem(key, JSON.stringify(compacted));
+        console.warn('[PeerRelayService] Storage quota hit: pruned photos from already-synced incidents.');
+      } catch {
+        console.warn('[PeerRelayService] Local storage quota exceeded; unable to persist peer cache.');
+      }
+    }
   }
 }
 

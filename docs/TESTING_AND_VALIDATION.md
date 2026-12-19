@@ -64,7 +64,8 @@ The following exist in the repository but require external hardware, cloud crede
 
 ## 5. Honest Disclosures: Heuristics, Simulations & Static Data
 
-1. **Dispatch Recommendation Engine (`HeuristicRecommendationService.ts`):** Uses deterministic Haversine distance, workload count, and availability rules. It is **not** a machine-learning or OR-Tools optimization model.
+1. **Dispatch Recommendation Engine (`HeuristicRecommendationService.ts` vs `R2PriorityService.ts`):** `HeuristicRecommendationService.ts` uses deterministic Haversine distance, workload count, and availability rules. `R2PriorityService.ts` and `scripts/r2_engine.py` implement the weighted priority formula, road-adjusted travel time, suitability matrix, exact bipartite/OR-Tools assignment, and 200 m / 10 min duplicate detection.
+   - *Note on seed-42 simulation figures:* `ML_validation_algo.pdf` reports **32.09%** improvement (OR-Tools `9.15.6755`, earlier generator), `R2PriorityService.ts` reports **34.91%** (TypeScript Mulberry32 PRNG), and `scripts/r2_engine.py` reports **41.75%** (Python Mersenne Twister + exact bipartite). All three exceed the `≥ 20%` requirement.
 2. **Disaster Intelligence Modules (`frontend/src/components/intelligence/`):**
    - `DamBreakIntelligence.tsx` explicitly models **simulated** peak outflow (`simulatedPeakCumecs`) and surge stage rise.
    - `FlashFloodIntelligence.tsx` supports a **simulated** 3-hour rainfall boost slider and falls back to static DEM metrics when AWS Terrarium is unreachable.
