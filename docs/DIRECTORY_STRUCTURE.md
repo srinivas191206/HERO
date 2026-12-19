@@ -14,7 +14,7 @@ Eluru-police-main/
 ├── .gitignore                                  # Ignores node_modules, build outputs, *.db, .env*, root *.apk (!apks/*.apk)
 ├── start_hero_offline.command                  # macOS offline launcher (:5001 backend + :3005 static web)
 ├── start_hero_offline.bat                      # Windows offline launcher (:5001 backend + :3005 static web)
-├── HERO_District_and_Police_Station_Credentials.xlsx  # [Tracked file - see security hygiene notes]
+├── HERO_District_and_Police_Station_Credentials.xlsx  # [Local only - untracked & gitignored]
 ├── apks/                                       # Tracked prebuilt Android APKs (whitelisted in .gitignore)
 │   ├── HERO_Police_v1.6.apk                    # Field officer APK (com.ap.police.mesh, R1 Nearby relay)
 │   ├── HERO_Receiver_v1.0.apk                  # SMS gateway relay APK (com.ap.police.receiver)
@@ -69,7 +69,7 @@ backend/
     ├── data/
     │   ├── apDistrictsMeta.ts                  # AP_28_DISTRICTS coordinates and metadata
     │   ├── ap_police_stations.json             # 1,088 Andhra Pradesh police stations dataset (1.4 MB)
-    │   └── hero_credentials.csv                # [Tracked credentials file - see security hygiene notes]
+    │   └── hero_credentials.csv                # [Local only - untracked & gitignored]
     ├── middleware/
     │   └── authMiddleware.ts                   # HS256 JWT verification, authoritative DB hydration, gateway key auth
     ├── routes/

@@ -24,6 +24,8 @@ obj/
 .env.test.local
 .env.production.local
 *.pem
+HERO_District_and_Police_Station_Credentials.xlsx
+backend/src/data/hero_credentials.csv
 
 # IDEs and Editors
 .idea/

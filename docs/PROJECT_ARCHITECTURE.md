@@ -148,7 +148,7 @@ Core tables initialized via `CREATE TABLE IF NOT EXISTS`:
 - **Settings & Audit:** `city_operational_settings`, `district_operational_settings`, `station_operational_settings`, `audit_logs`
 - **Sync:** `sync_meta`, `cloud_sync_queue`, `sync_checkpoints`, `sync_conflicts`, `sync_op_receipts`
 
-*(Hygiene note: `db.ts` contains duplicate `CREATE TABLE IF NOT EXISTS` definitions for `district_operational_settings`, `station_operational_settings`, `receiver_devices`, and `receiver_diagnostic_logs` — safe at runtime, documented in [TESTING_AND_VALIDATION.md](TESTING_AND_VALIDATION.md).)*
+*(Duplicate `CREATE TABLE IF NOT EXISTS` definitions in `db.ts` were cleaned up during validation hardening.)*
 
 ### State Cloud PostgreSQL (`supabase/`)
 - [`supabase/schema.sql`](../supabase/schema.sql): `districts`, `cities`, `teams`, `users`, `police_stations`, `facilities`, `incidents`, `messages`, `evidence`, `audit_logs`, `events`, `dispatch_assignments`, `incident_verifications`, `incident_timeline`, plus RLS helper functions (`is_state_admin`, `current_hero_*`) and `ingest_safewalk_sos`.

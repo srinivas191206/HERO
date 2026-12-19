@@ -334,7 +334,7 @@ export default function PoliceStationWorkspacePage() {
       clientEventBus.subscribe('assignment:created', onRealtime),
       clientEventBus.subscribe('assignment:updated', onRealtime),
       clientEventBus.subscribe('officer:telemetry', onRealtime),
-      clientEventBus.subscribe('message:receive', onRealtime),
+      clientEventBus.subscribe('message:received', onRealtime),
       clientEventBus.subscribe('network:online', () => {
         setIsOnline(true);
         void loadStationWorkspace();

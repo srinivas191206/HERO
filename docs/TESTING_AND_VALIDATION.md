@@ -1,6 +1,6 @@
 # Testing, Validation, and Known Limitations
 
-All build and test results below were **executed directly during this validation audit** with zero modifications to application source code.
+All build and test results below were **executed directly** after targeted test/hygiene fixes (`prompt20Integration.test.ts` auto-router isolation, `station/page.tsx` event name fix, `db.ts` duplicate DDL cleanup, stale `backend/dist/` rebuild, and removal of untracked migration `.bak` files).
 
 ---
 
@@ -8,31 +8,29 @@ All build and test results below were **executed directly during this validation
 
 | Check | Command | Result | Details |
 | :--- | :--- | :--- | :--- |
-| **Backend Build** | `npm run build --prefix backend` | **PASS** | `tsc` compiled cleanly and copied `ap_police_stations.json` to `dist/data/` (exit code `0`) |
-| **Backend Test Suite** | `node --test backend/dist/tests/*.test.js` | **PARTIAL (68/71 pass, 3 fail)** | See breakdown below (`2` failures in `prompt20Integration.test.js`; `1` stale compiled file `r2PriorityAllocation.test.js` not present in `src/tests/`) |
-| **Frontend Typecheck** | `npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json` | **PASS** | Zero TypeScript errors (`TSC_OK`, exit code `0`) |
-| **Frontend Unit Tests** | `npm test --prefix frontend` | **PASS (16/16)** | `cityMapUtils`, `gisAnalysisUtils`, `missionOfflineQueue`, `peerRelayService`, `sosTrailUtils`, `syncClient` (`50.5ms`, 0 failures) |
-| **SafeWalk Unit Tests** | `npm test --prefix safewalk-main` | **PASS (6/6)** | `example.test.ts` (1), `heroProtocol.test.ts` (5) via Vitest `3.2.4` (0 failures) |
+| **Backend Clean Build** | `rm -rf backend/dist && npm run build --prefix backend` | **PASS** | `tsc` compiled cleanly and copied `ap_police_stations.json` to `dist/data/` (exit code `0`) |
+| **Backend Test Suite** | `node --test backend/dist/tests/*.test.js` | **PASS (68/68)** | All 20 test suites in `backend/src/tests/*.ts` passed (`0` failed, `0` skipped, `9.0s`) |
+| **Frontend Typecheck** | `npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json` | **PASS** | Zero TypeScript errors (exit code `0`) |
+| **Frontend Unit Tests** | `npm test --prefix frontend` | **PASS (16/16)** | `cityMapUtils`, `gisAnalysisUtils`, `missionOfflineQueue`, `peerRelayService`, `sosTrailUtils`, `syncClient` (`51.5ms`, `0` failed) |
+| **SafeWalk Unit Tests** | `npm test --prefix safewalk-main` | **PASS (6/6)** | `example.test.ts` (1), `heroProtocol.test.ts` (5) via Vitest `3.2.4` (`0` failed) |
 
-*(Note: No code was modified to fix failing backend tests, in compliance with the repository code freeze.)*
+**Total automated tests passing:** **90 / 90** (`68` backend + `16` frontend + `6` SafeWalk).
 
 ---
 
-## 2. Backend Test Failure Details
+## 2. Issues Resolved During Validation Hardening
 
-### A. Active Source Test Failures (2 failures in 1 file)
-In `backend/src/tests/prompt20Integration.test.ts` (compiled to `backend/dist/tests/prompt20Integration.test.js`):
-1. **`Scenario A: Full Online SOS -> City Ack & Verify -> Dispatch -> Station & Officer Execution -> Resolution & Audit`**
-   - Failed assertion at `backend/dist/tests/prompt20Integration.test.js:213`: `AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: 409 !== 201`.
-2. **`Scenario D: Offline Field Mission batch sync, idempotency replay, and conflict detection`**
-   - Failed assertion at `backend/dist/tests/prompt20Integration.test.js:476`: `AssertionError [ERR_ASSERTION]: Expected values to be strictly equal: 409 !== 201`.
-
-### B. Stale Compiled Build Artifact (1 failure)
-- `backend/dist/tests/r2PriorityAllocation.test.js` **does not have a corresponding file in `backend/src/tests/`**.
-- It failed with `Error: R2 OR-Tools optimizer directory not found.` because `npm run build --prefix backend` invokes `tsc` without cleaning `dist/` first.
-- Counting only active source tests in `backend/src/tests/*.ts`, the result is **68 passed, 2 failed (70 tests)**.
-
-*(Sandbox note: Backend HTTP tests require binding and connecting to `127.0.0.1` ephemeral ports; they initially hit `EPERM` inside network-isolated sandboxes and were re-executed with loopback access enabled.)*
+1. **`prompt20Integration.test.ts` Scenario A & D (`409 !== 201`) — FIXED:**
+   - **Root cause:** `IncidentService.ts` auto-assigns incoming campus SOS alerts (`asg_auto_<alertId>_ps_kkd_aditya_hackathon`) to the station's officer with the newest `last_heartbeat`, so manual `POST /api/incidents/:id/assignments` for that same officer legitimately triggered duplicate-prevention (`409`).
+   - **Fix:** Added a dedicated `u_p20_auto_standby` fixture officer (`last_heartbeat = now + 10000`) in [`backend/src/tests/prompt20Integration.test.ts`](../backend/src/tests/prompt20Integration.test.ts) without weakening production duplicate-prevention or auto-routing.
+2. **Stale compiled test artifact (`backend/dist/tests/r2PriorityAllocation.test.js`) — FIXED:**
+   - Rebuilt `backend/dist/` from scratch (`rm -rf backend/dist && npm run build --prefix backend`).
+3. **Station Workspace real-time chat listener typo — FIXED:**
+   - Updated `clientEventBus.subscribe('message:receive', onRealtime)` → `'message:received'` in [`frontend/src/app/station/page.tsx`](../frontend/src/app/station/page.tsx) to match `SocketTransportProvider.ts`, `officer/page.tsx`, and `command/page.tsx`.
+4. **Duplicate SQLite DDL blocks — FIXED:**
+   - Removed redundant second `CREATE TABLE IF NOT EXISTS` definitions for `district_operational_settings`, `station_operational_settings`, `receiver_devices`, and `receiver_diagnostic_logs` (plus duplicate index) in [`backend/src/config/db.ts`](../backend/src/config/db.ts).
+5. **Untracked SQLite migration backups — CLEANED:**
+   - Removed the 5 untracked `backend/eluru.db.pre-city-migration-*.bak*` files.
 
 ---
 
@@ -51,9 +49,9 @@ The following exist in the repository but require external hardware, cloud crede
 
 ## 4. Existing Test Suites Inventory
 
-- **Backend (`backend/src/tests/`, 20 files):** `authorization`, `cityDashboardIntake`, `cityHierarchy`, `dispatchManagement`, `districtPortalRestructuring`, `incidentWorkspace`, `phase4Verification`, `prompt09CityOps`, `prompt13Integration`, `prompt14Integration`, `prompt15Sync`, `prompt16CityMap`, `prompt17AdvancedGis`, `prompt19Security`, `prompt20Integration`, `r1OfflinePeerSync`, `sosPing`, `statePortalRestructuring`, `stationAndReceiverRestructuring`, `unifiedArchitecture` (plus `backend/tests/verify-all.ts`).
-- **Frontend (`frontend/tests/`, 6 files):** `cityMapUtils.test.mjs`, `gisAnalysisUtils.test.mjs`, `missionOfflineQueue.test.mjs`, `peerRelayService.test.mjs`, `sosTrailUtils.test.mjs`, `syncClient.test.mjs`.
-- **SafeWalk (`safewalk-main/src/test/`, 2 test files):** `example.test.ts`, `heroProtocol.test.ts`.
+- **Backend (`backend/src/tests/`, 20 files, 68 tests):** `authorization`, `cityDashboardIntake`, `cityHierarchy`, `dispatchManagement`, `districtPortalRestructuring`, `incidentWorkspace`, `phase4Verification`, `prompt09CityOps`, `prompt13Integration`, `prompt14Integration`, `prompt15Sync`, `prompt16CityMap`, `prompt17AdvancedGis`, `prompt19Security`, `prompt20Integration`, `r1OfflinePeerSync`, `sosPing`, `statePortalRestructuring`, `stationAndReceiverRestructuring`, `unifiedArchitecture` (plus `backend/tests/verify-all.ts`).
+- **Frontend (`frontend/tests/`, 6 files, 16 tests):** `cityMapUtils.test.mjs`, `gisAnalysisUtils.test.mjs`, `missionOfflineQueue.test.mjs`, `peerRelayService.test.mjs`, `sosTrailUtils.test.mjs`, `syncClient.test.mjs`.
+- **SafeWalk (`safewalk-main/src/test/`, 2 test files, 6 tests):** `example.test.ts`, `heroProtocol.test.ts`.
 - **Android Unit Tests:** `frontend/android/app/src/test/java/com/ap/police/mesh/HeroAutoRelayUnitTest.java`.
 
 ---
@@ -68,27 +66,13 @@ The following exist in the repository but require external hardware, cloud crede
 
 ---
 
-## 6. Known Limitations & Repository Hygiene Findings
+## 6. Remaining Open Items & Hygiene Notes
 
-### Pre-Existing Uncommitted Working Tree State (Left Untouched)
-Prior to this documentation/organization task, the repository already had:
-- **Modified tracked files:** `backend/src/services/sync/CloudSyncService.ts`, `frontend/src/app/command/page.tsx`, `frontend/src/services/sync/SyncClient.ts` (37 insertions, 4 deletions).
-- **Untracked SQLite backup files:** `backend/eluru.db.pre-city-migration-*.bak*` (5 files).
-
-### Security & Secrets Hygiene (Action Recommended Before Public Release)
-- **`HERO_District_and_Police_Station_Credentials.xlsx`** (root) and **`backend/src/data/hero_credentials.csv`** are **tracked in Git**. They were not opened, copied, or exposed in documentation; maintainers should review whether they contain sensitive or real operational credentials before public sharing.
-- **Development Fallback Secrets:** `backend/src/middleware/authMiddleware.ts` falls back to dev values for `JWT_SECRET` and `HERO_GATEWAY_KEY` when `NODE_ENV !== 'production'` (throws/disables in production). `backend/src/routes/api.ts` (`/credentials/directory`) also uses a dev fallback if `HERO_DEFAULT_PIN` is unset. `safewalk-main/src/config/heroConfig.ts` and `.env.example` contain default dev values.
-- **`backend/.env` and `frontend/.env.local`** are properly **gitignored** (not tracked in Git).
-
-### Duplicate & Clutter Artifacts Detected (Preserved, Not Deleted)
-- **Root-level gitignored APKs:**
-  - `HERO_Police_v1.6.apk` (root) is **byte-identical** to `apks/HERO_Police_v1.6.apk` (SHA-256 `f5d66aff97f83e91d3ee02a3618e9d84ac3a69b4539a634bc9643a18a9b8f8a0`).
-  - `HERO_Receiver_v1.0.apk` (root) is **byte-identical** to `apks/HERO_Receiver_v1.0.apk` (SHA-256 `af4d44896b3342be7178188d90ccb8d135ef08fd7ad418f1aa790107f3309d3d`).
-  - `SafeWalk_HERO_Standalone.apk` (root, Nov 29, 6.3 MB) is an older distinct build compared to `apks/SafeWalk_HERO.apk` (Dec 18, 7.2 MB).
-- **Duplicate image:** `docs/assets/hero_bg.png` (moved from root) is **byte-identical** to `frontend/public/hero-bg.png` (SHA-256 `b745cc2917b06847320665b0041f680c60b3ab1e62d62ef2c7e44511c840130d`).
-- **Stale compiled backend files:** `backend/dist/tests/r2PriorityAllocation.test.js` and `backend/dist/services/incident/R2PriorityService.js` remain in gitignored `backend/dist/`.
+- **Credential files untracked & gitignored:** `HERO_District_and_Police_Station_Credentials.xlsx` and `backend/src/data/hero_credentials.csv` were removed from Git tracking (`git rm --cached`) and added to `.gitignore` (preserved locally only). **Important:** If already pushed to older commits on a public remote, purge them from Git history (e.g., `git filter-repo`) and rotate any real PINs/keys. `.env` files are gitignored and `.env.example` templates are provided for all 3 apps.
+- **Development fallback secrets:** `backend/src/middleware/authMiddleware.ts` falls back to dev values for `JWT_SECRET` and `HERO_GATEWAY_KEY` when `NODE_ENV !== 'production'` (fails closed in production).
+- **Duplicate artifacts (preserved, not deleted):**
+  - Root gitignored `HERO_Police_v1.6.apk` and `HERO_Receiver_v1.0.apk` are byte-identical (SHA-256) to copies in `apks/`; `SafeWalk_HERO_Standalone.apk` is an older distinct build.
+  - `docs/assets/hero_bg.png` is byte-identical to `frontend/public/hero-bg.png`.
 - **Legacy naming across monorepo:** Root/backend package names still use `kurnool-police-*`, folder is `Eluru-police-main`, default hub is `Eluru District Hub` (`d_eluru`), and 3D GIS demo covers Aditya University / Kakinada.
-- **Duplicate SQLite DDL:** `backend/src/config/db.ts` repeats `CREATE TABLE IF NOT EXISTS` statements for `district_operational_settings`, `station_operational_settings`, `receiver_devices`, and `receiver_diagnostic_logs`.
-- **Previously noted UI/service bugs (from archived audit `docs/reference/HERO_COMPLETE_SYSTEM_ARCHITECTURE_DOCUMENT.md`):**
-  - `frontend/src/app/station/page.tsx` creates a duplicate `SocketTransportProvider` and listens for `'message:receive'` instead of `'message:received'`.
-  - `StatePortalService.ts` lacks `StateCloudService` cloud-mode fallbacks for `fetchEscalationDetail`, `respondToEscalation`, and `updateStateUser`.
+- **Cloud-mode fallback gap (from archived audit):** `StatePortalService.ts` lacks `StateCloudService` cloud-mode fallbacks for `fetchEscalationDetail`, `respondToEscalation`, and `updateStateUser`.
+- **License:** No `LICENSE` file is present yet; owner should choose and add the intended license (e.g., MIT, Apache-2.0, or proprietary).

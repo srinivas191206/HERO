@@ -115,6 +115,7 @@ before(async () => {
   insertUser.run('u_p20_off_d', 'p20_off_d', pinHash, 'Aditya Campus Officer D', 'officer', 'd_kkd_t1', 'd_kkd', 'city_kkd_aditya_university', 'ps_kkd_aditya_hackathon', now);
   insertUser.run('u_p20_off_e', 'p20_off_e', pinHash, 'Aditya Campus Officer E', 'officer', 'd_kkd_t1', 'd_kkd', 'city_kkd_aditya_university', 'ps_kkd_aditya_hackathon', now);
   insertUser.run('u_p20_off_h', 'p20_off_h', pinHash, 'Aditya Campus Officer H', 'officer', 'd_kkd_t1', 'd_kkd', 'city_kkd_aditya_university', 'ps_kkd_aditya_hackathon', now);
+  insertUser.run('u_p20_auto_standby', 'p20_auto_standby', pinHash, 'Aditya Auto-Router Standby', 'officer', 'd_kkd_t1', 'd_kkd', 'city_kkd_aditya_university', 'ps_kkd_aditya_hackathon', now + 10000);
   insertUser.run('u_p20_off_2', 'p20_off_2', pinHash, 'Kakinada 2-Town Officer', 'officer', 'd_kkd_t2', 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_two_town', now);
 
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
