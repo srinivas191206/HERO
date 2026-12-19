@@ -605,6 +605,8 @@ export default function OfficerDashboard() {
         const text = data.audioData.replace('MOCK_SPEECH:', '');
         if (typeof window !== 'undefined' && window.speechSynthesis) {
           const utterance = new SpeechSynthesisUtterance(text);
+          const savedLang = window.localStorage.getItem('hero_language');
+          utterance.lang = savedLang === 'te' ? 'te-IN' : savedLang === 'hi' ? 'hi-IN' : 'en-IN';
           utterance.rate = 0.95;
           window.speechSynthesis.speak(utterance);
         }

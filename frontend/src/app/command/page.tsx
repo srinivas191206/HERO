@@ -482,6 +482,8 @@ export default function CommandCenterDashboard() {
           const text = data.audioData.replace('MOCK_SPEECH:', '');
           if (typeof window !== 'undefined' && window.speechSynthesis) {
             const u = new SpeechSynthesisUtterance(text);
+            const savedLang = window.localStorage.getItem('hero_language');
+            u.lang = savedLang === 'te' ? 'te-IN' : savedLang === 'hi' ? 'hi-IN' : 'en-IN';
             u.rate = 0.95;
             window.speechSynthesis.speak(u);
           }

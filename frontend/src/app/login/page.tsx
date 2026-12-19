@@ -30,7 +30,7 @@ import {
   X
 } from 'lucide-react';
 
-type LoginLanguage = 'en' | 'te';
+type LoginLanguage = 'en' | 'te' | 'hi';
 type ThemeMode = 'light' | 'dark';
 
 const COPY: Record<
@@ -98,6 +98,27 @@ const COPY: Record<
     authenticating: 'ధృవీకరిస్తోంది...',
     securityFooter: 'ఎండ్-టు-ఎండ్ ఎన్‌క్రిప్షన్ మరియు ప్రభుత్వ స్థాయి భద్రతతో రక్షించబడింది.',
     districtTools: 'జిల్లా నోడ్ టూల్స్ & సర్వర్ IP'
+  },
+  hi: {
+    apPoliceEn: 'ANDHRA PRADESH STATE POLICE',
+    apPoliceTe: 'आंध्र प्रदेश राज्य पुलिस',
+    portalSubtitle: 'आपातकालीन संचालन पोर्टल',
+    secureAccess: 'सुरक्षित प्रवेश',
+    authorizedOnly: 'केवल अधिकृत कर्मियों के लिए',
+    connectionMode: 'कनेक्शन मोड',
+    districtNode: 'पुलिस नोड (ऑफ़लाइन)',
+    districtSub: 'जिला / थाना / अधिकारी LAN',
+    stateCloud: 'राज्य क्लाउड (ऑनलाइन)',
+    stateSub: 'राज्य मुख्यालय सिंक हेतु इंटरनेट आवश्यक',
+    emailPlaceholderCloud: 'आधिकारिक ईमेल (जैसे: name@ap.gov.in)',
+    emailPlaceholderLocal: 'बैज आईडी या ईमेल (जैसे: p1 / admin)',
+    passwordPlaceholder: 'पासवर्ड',
+    rememberDevice: 'इस डिवाइस को याद रखें',
+    forgotPassword: 'पासवर्ड भूल गए?',
+    secureLogin: 'सुरक्षित लॉगिन',
+    authenticating: 'सत्यापन हो रहा है...',
+    securityFooter: 'एंड-टू-एंड एन्क्रिप्शन और सरकारी स्तर की सुरक्षा द्वारा संरक्षित।',
+    districtTools: 'जिला नोड टूल्स और सर्वर IP'
   }
 };
 
@@ -160,8 +181,8 @@ export default function LoginPage() {
         if (savedIdentifier) setBadgeNumber(savedIdentifier);
       }
 
-      const savedLang = localStorage.getItem('hero_login_lang');
-      if (savedLang === 'en' || savedLang === 'te') setLanguage(savedLang);
+      const savedLang = localStorage.getItem('hero_language') || localStorage.getItem('hero_login_lang');
+      if (savedLang === 'en' || savedLang === 'te' || savedLang === 'hi') setLanguage(savedLang);
 
       const savedTheme = localStorage.getItem('hero_login_theme');
       if (savedTheme === 'light' || savedTheme === 'dark') {
@@ -202,6 +223,8 @@ export default function LoginPage() {
     setLanguage(nextLang);
     try {
       localStorage.setItem('hero_login_lang', nextLang);
+      localStorage.setItem('hero_language', nextLang);
+      document.documentElement.lang = nextLang;
     } catch {}
   };
 
@@ -542,6 +565,23 @@ export default function LoginPage() {
             }`}
           >
             తెలుగు
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleLanguageChange('hi')}
+            aria-pressed={language === 'hi'}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+              language === 'hi'
+                ? isDark
+                  ? 'bg-slate-800 border-sky-400 text-white'
+                  : 'bg-[#EAF2FC] border-[#1557A6] text-[#0B2348]'
+                : isDark
+                  ? 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-800'
+                  : 'bg-white border-[#DCE3ED] text-[#53627A] hover:bg-slate-50'
+            }`}
+          >
+            हिन्दी
           </button>
 
           <button

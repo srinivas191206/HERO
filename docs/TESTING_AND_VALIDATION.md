@@ -9,12 +9,16 @@ All build and test results below were **executed directly** after targeted test/
 | Check | Command | Result | Details |
 | :--- | :--- | :--- | :--- |
 | **Backend Clean Build** | `rm -rf backend/dist && npm run build --prefix backend` | **PASS** | `tsc` compiled cleanly and copied `ap_police_stations.json` to `dist/data/` (exit code `0`) |
-| **Backend Test Suite** | `node --test backend/dist/tests/*.test.js` | **PASS (71/71)** | All 21 test suites in `backend/src/tests/*.ts` passed (`0` failed, `0` skipped, including `r3r4Validation.test.ts`) |
-| **Frontend Typecheck** | `npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json` | **PASS** | Zero TypeScript errors (exit code `0`) |
-| **Frontend Unit Tests** | `npm test --prefix frontend` | **PASS (16/16)** | `cityMapUtils`, `gisAnalysisUtils`, `missionOfflineQueue`, `peerRelayService`, `sosTrailUtils`, `syncClient` (`0` failed) |
-| **SafeWalk Unit Tests** | `npm test --prefix safewalk-main` | **PASS (6/6)** | `example.test.ts` (1), `heroProtocol.test.ts` (5) via Vitest `3.2.4` (`0` failed) |
+| **One-Command Suite (`test:all`)** | `npm run test:all` | **PASS (93/93)** | Backend `71/71` + Frontend `16/16` + SafeWalk `6/6` with Node built-in coverage (`~82%` backend lines, `> 60%` target) |
+| **Performance Benchmark** | `node scripts/perf-check.mjs <url> 100 10` | **PASS** | `100/100` OK, `1692.3 req/s`, avg `4.54ms`, **p50 `1.72ms`**, **p95 `20.76ms`**, p99 `22.51ms` (SLA `< 3000ms`) |
+| **Frontend Typecheck** | `npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json` | **PASS** | Zero TypeScript errors (including `I18nContext`, `GlobalAccessibilityControls`, Hindi login, TTS locales) |
+| **Docker Compose Setup** | `Dockerfile`, `docker-compose.yml` | **Added** | Not built locally in this environment (no Docker daemon executed) |
 
 **Total automated tests passing:** **93 / 93** (`71` backend + `16` frontend + `6` SafeWalk).
+
+### R5 Accessibility & Localization Verification Notes
+- **Implemented:** Global EN / TE (`తెలుగు`) / HI (`हिन्दी`) `I18nContext`, floating 360px-safe accessibility bar, Web Speech API TTS (`en-IN`, `te-IN`, `hi-IN`) on the global bar plus `officer/page.tsx` and `command/page.tsx`, 5-step replayable onboarding modal (`localStorage` persisted), `Noto_Sans_Devanagari` + `Noto_Sans_Telugu` fonts, `overflow-x-hidden` on root `body`, and Hindi added to `/login`.
+- **Honest Remaining Limits:** Deep body copy inside secondary operational/analytics tables still contains English strings; automated Lighthouse/Accessibility Scanner scoring should be run in Chrome against a live server.
 
 ---
 

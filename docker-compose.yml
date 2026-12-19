@@ -1,0 +1,25 @@
+services:
+  hero:
+    build: .
+    container_name: hero-command-node
+    ports:
+      - "5001:5001"
+      - "3005:3005"
+    environment:
+      - PORT=5001
+      - HERO_WEB_PORT=3005
+      - NODE_ENV=production
+      - JWT_SECRET=${JWT_SECRET:-change-me-in-production-hero-jwt}
+      - HERO_GATEWAY_KEY=${HERO_GATEWAY_KEY:-change-me-in-production-gateway-key}
+      - DISTRICT_ID=${DISTRICT_ID:-d_eluru}
+      - HERO_DB_PATH=/data/hero.db
+    volumes:
+      - hero_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  hero_data:
