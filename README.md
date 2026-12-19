@@ -151,7 +151,7 @@ Templates are provided in `backend/.env.example`, `frontend/.env.example`, and `
 ## Testing, Simulation & Performance Commands
 
 ```bash
-# One-command full test suite with backend coverage (98/98 tests, ~82% backend line coverage):
+# One-command full test suite with backend coverage (99/99 tests, ~82.2% backend line coverage):
 npm run test:all
 
 # R2 30-incident / 6-unit benchmark simulation (Python):
@@ -160,10 +160,26 @@ python scripts/r2_engine.py
 # Live API performance benchmark (target: p95 < 3000 ms):
 npm run perf:check
 
-# Frontend static typecheck & build:
+# Static typecheck, lint & production builds:
 npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json
+npm run lint --prefix frontend
+npm run lint --prefix safewalk-main
 npm run build --prefix frontend
+npm run build --prefix safewalk-main
 ```
+
+---
+
+## Phase-2 Requirements Traceability (R1–R5 & NFR)
+
+| Requirement | Verified Implementation | Verification / Evidence |
+| :--- | :--- | :--- |
+| **R1: Offline Reporting & Peer Relay** | `frontend/src/components/officer/OfflineIncidentReportPanel.tsx`, `frontend/src/services/mesh/PeerRelayService.ts`, `frontend/android/app/src/main/java/com/ap/police/mesh/HeroNearbyPeerPlugin.java`, `IncidentService.upsertOfflineIncident`, `POST /api/sync/incidents`, `POST /api/messages/read` | `backend/src/tests/r1OfflinePeerSync.test.ts` (2/2), `frontend/tests/peerRelayService.test.mjs` (2/2), `apks/HERO_Police_v1.6.apk` |
+| **R2: Prioritisation & Resource Allocation** | `backend/src/services/recommendations/R2PriorityService.ts`, `scripts/r2_engine.py`, `GET /api/r2/triage`, `POST /api/r2/simulate`, `frontend/src/components/city/R2PriorityAllocationPanel.tsx` (`S = W_type + 4*min(P,25) + 1.5*min(W,60)`, travel time + suitability matrix, `≤ 200 m & ≤ 10 min` duplicate flags) | `backend/src/tests/r2PriorityAllocation.test.ts` (5/5); `python scripts/r2_engine.py` (**41.75% faster than FCFS** on 30 incidents / 6 units) |
+| **R3: Command Dashboard & Broadcasts** | `frontend/src/components/shared/RealLeafletMap.tsx`, `backend/src/sockets/socketManager.ts`, `frontend/src/components/shared/BroadcastPanel.tsx`, `GET /api/messages/:id/receipts`, `backend/src/services/incident/DispatchService.ts` timeline, `backend/src/services/incident/AfterActionPdfService.ts` (`GET /api/*/reports/after-action.pdf`) | `backend/src/tests/r3r4Validation.test.ts`, `backend/src/tests/dispatchManagement.test.ts` |
+| **R4: RBAC, Validation, Rate Limits & Audit** | `backend/src/auth/permissions.ts` (`403` RBAC), `backend/src/middleware/authMiddleware.ts` (`HS256` + SQLite user hydration), `backend/src/index.ts` (`express-rate-limit` `429` + global error handler), `bcryptjs` + `.env`, `AuditService` + `StateGovernanceSection.tsx` | `backend/src/tests/authorization.test.ts`, `backend/src/tests/prompt19Security.test.ts`, `backend/src/tests/r3r4Validation.test.ts` |
+| **R5: EN/TE/HI, TTS, 360 px & Onboarding** | `frontend/src/context/I18nContext.tsx`, `GlobalAccessibilityControls.tsx`, `HeroTtsPlugin.java`, `HeroOfflineTranslatePlugin.java`, `safewalk-main/src/context/LanguageContext.tsx` (EN/TE/HI switch, `en-IN`/`te-IN`/`hi-IN` TTS, 5-step replayable onboarding) | Chrome Lighthouse Accessibility **96/100** (`/login` & `/officer`) |
+| **NFR: Performance, Tests & 1-Cmd Setup** | `scripts/perf-check.mjs`, `docker-compose.yml`, `Dockerfile`, `start_hero_offline.bat`, `start_hero_offline.command`, `backend/src/tests/prompt20Integration.test.ts` | `npm run test:all` **99/99** (`82.20%` backend line coverage); `perf-check.mjs` **p95 = 43.90 ms** (`< 3000 ms`) |
 
 ---
 

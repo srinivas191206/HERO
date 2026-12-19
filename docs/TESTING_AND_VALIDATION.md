@@ -13,6 +13,7 @@ All build and test results below were **executed directly** after cross-platform
 | **Performance Benchmark** | `node scripts/perf-check.mjs <url> 100 10` | **PASS** | `100/100` OK, `557.8 req/s`, avg `13.16 ms`, **p50 `8.17 ms`**, **p95 `43.90 ms`**, p99 `49.69 ms` (SLA `< 3000 ms`) |
 | **Lighthouse Accessibility** | `npx lighthouse <url> --only-categories=accessibility` | **PASS (96 / 100)** | Verified against `scripts/serve-offline.js` static export on `/login` (**96**) and `/officer` (**96**) |
 | **Frontend Typecheck & Build** | `npx --prefix frontend tsc --noEmit` & `npm run build --prefix frontend` | **PASS** | Zero TypeScript errors; `22/22` static routes exported cleanly |
+| **Frontend & SafeWalk ESLint** | `npm run lint --prefix frontend` & `npm run lint --prefix safewalk-main` | **PASS (0 errors)** | Both apps pass ESLint with 0 errors |
 | **Docker Compose Setup** | `Dockerfile`, `docker-compose.yml` | **Configured** | Not built locally in this environment (no Docker daemon executed) |
 
 **Total automated tests passing:** **99 / 99** (`77` backend + `16` frontend + `6` SafeWalk).

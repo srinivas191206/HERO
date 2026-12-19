@@ -157,6 +157,8 @@ Auto-extracted directly from [`backend/src/index.ts`](../backend/src/index.ts), 
 | `POST` | `/api/messages/:id/ack` | JWT (HS256 + DB hydration) | — | — | Local/Offline OK | `backend/src/routes/api.ts:7694` |
 | `GET` | `/api/city/reports/after-action.pdf` | JWT (HS256 + DB hydration) | city_commander, city_dispatcher, dispatcher, state_admin | incidents:view | Local/Offline OK | `backend/src/routes/api.ts:7735` |
 | `GET` | `/api/district/reports/after-action.pdf` | JWT (HS256 + DB hydration) | dispatcher, state_admin | — | Local/Offline OK | `backend/src/routes/api.ts:7782` |
+| `GET` | `/api/r2/triage` | JWT (HS256 + DB hydration) | city_commander, city_dispatcher, dispatcher, station_commander, state_admin | incidents:dispatch | Local/Offline OK | `backend/src/routes/api.ts:7847` |
+| `POST` | `/api/r2/simulate` | JWT (HS256 + DB hydration) | city_commander, city_dispatcher, dispatcher, station_commander, state_admin | incidents:dispatch | Local/Offline OK | `backend/src/routes/api.ts:7863` |
 
 ---
 

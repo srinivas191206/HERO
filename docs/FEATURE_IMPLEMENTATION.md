@@ -174,3 +174,41 @@ Status legend:
 | **Database** | SQLite `cloud_sync_queue`, `sync_meta`, `sync_checkpoints`, `sync_conflicts`, `sync_op_receipts`; Supabase PostgreSQL tables |
 | **Output** | Synced cloud records, push/pull counts, conflict records for manual resolution |
 | **Status** | **Implemented** |
+
+---
+
+## 13. R2 Incident Prioritisation, Allocation & Simulation
+
+| Attribute | Details |
+| :--- | :--- |
+| **Purpose** | Score open incidents (`S = W_type + 4*min(P,25) + 1.5*min(W_min,60)`), match suitable units by road-adjusted travel time (`U = 1.5*S - 8.0*T + 250`), flag duplicate candidates (`≤ 200 m` & `≤ 10 min`), and benchmark 30-incident / 6-unit dispatch vs. FCFS. |
+| **Frontend** | `frontend/src/components/city/R2PriorityAllocationPanel.tsx` (mounted on `/city/dispatch` and `/command`) |
+| **Backend / Script** | `backend/src/services/recommendations/R2PriorityService.ts`, `scripts/r2_engine.py` |
+| **API** | `GET /api/r2/triage`, `POST /api/r2/simulate` |
+| **Tests** | `backend/src/tests/r2PriorityAllocation.test.ts` (5/5 tests, `95.74%` line coverage on `R2PriorityService.ts`) |
+| **Output** | Advisory priority queue, duplicate candidate pairs, and FCFS vs. R2 comparison (**41.75% avg response improvement** at seed 42) |
+| **Status** | **Implemented** |
+
+---
+
+## 14. R3 Command Broadcasts & After-Action PDF
+
+| Attribute | Details |
+| :--- | :--- |
+| **Purpose** | Broadcast alerts from Command/District portals with per-device `pending`/`delivered`/`read` delivery matrix and export `PDF-1.4` After-Action Reports listing incidents, response times, and outcomes. |
+| **Frontend** | `frontend/src/components/shared/BroadcastPanel.tsx`, `frontend/src/app/city/history/page.tsx`, `frontend/src/components/command/DistrictAnalyticsSection.tsx` |
+| **Backend** | `backend/src/services/incident/AfterActionPdfService.ts`, `backend/src/routes/api.ts` |
+| **API** | `POST /api/messages`, `GET /api/messages/:id/receipts`, `POST /api/messages/:id/ack`, `GET /api/city/reports/after-action.pdf`, `GET /api/district/reports/after-action.pdf` |
+| **Tests** | `backend/src/tests/r3r4Validation.test.ts` |
+| **Status** | **Implemented** |
+
+---
+
+## 15. R5 Multilingual Localization (EN/TE/HI), TTS & Accessibility
+
+| Attribute | Details |
+| :--- | :--- |
+| **Purpose** | Provide English, Telugu, and Hindi switching, voice output (`en-IN`, `te-IN`, `hi-IN`), 5-step replayable onboarding, and accessible mobile-ready layouts. |
+| **Frontend / Native** | `frontend/src/context/I18nContext.tsx`, `frontend/src/components/shared/GlobalAccessibilityControls.tsx`, `frontend/src/app/layout.tsx`, `frontend/android/app/src/main/java/com/ap/police/mesh/HeroTtsPlugin.java`, `HeroOfflineTranslatePlugin.java`, `safewalk-main/src/context/LanguageContext.tsx` |
+| **Verification** | Chrome Lighthouse Accessibility **96 / 100** (`/login` and `/officer`) |
+| **Status** | **Implemented** |
