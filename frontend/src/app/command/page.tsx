@@ -269,8 +269,17 @@ export default function CommandCenterDashboard() {
     }
   }, [activeTab]);
 
+  const districtInFlightRef = useRef(false);
+  const districtRefreshQueuedRef = useRef(false);
+  const districtRealtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const fetchDistrictState = useCallback(async () => {
     if (!token) return;
+    if (districtInFlightRef.current) {
+      districtRefreshQueuedRef.current = true;
+      return;
+    }
+    districtInFlightRef.current = true;
     try {
       if (authMode === 'cloud') {
         const snap = await SupabaseStateClient.fetchDistrictSnapshot(token, effectiveDistrictId);
@@ -387,7 +396,12 @@ export default function CommandCenterDashboard() {
         }
       }
     } finally {
+      districtInFlightRef.current = false;
       setLoadingOverview(false);
+      if (districtRefreshQueuedRef.current) {
+        districtRefreshQueuedRef.current = false;
+        void fetchDistrictState();
+      }
     }
   }, [token, authMode, effectiveDistrictId, districtQuery, user?.role, user?.id, stateAdminDistrictOverride]);
 
@@ -420,8 +434,11 @@ export default function CommandCenterDashboard() {
   // Subscribe to authorized Socket.IO EventBus updates (with clean REST fallback on event receipt)
   useEffect(() => {
     const triggerRefresh = () => {
-      setRefreshKey(k => k + 1);
-      fetchDistrictState();
+      if (districtRealtimeDebounceRef.current) clearTimeout(districtRealtimeDebounceRef.current);
+      districtRealtimeDebounceRef.current = setTimeout(() => {
+        setRefreshKey(k => k + 1);
+        void fetchDistrictState();
+      }, 750);
     };
 
     const unsubs = [
@@ -456,7 +473,8 @@ export default function CommandCenterDashboard() {
       clientEventBus.subscribe('sos:received', () => {
         alarmManuallyMutedRef.current = false;
         playLoopingSiren();
-        triggerRefresh();
+        setRefreshKey(k => k + 1);
+        void fetchDistrictState();
       }),
       clientEventBus.subscribe('incident:updated', triggerRefresh),
       clientEventBus.subscribe('incident:acknowledged', triggerRefresh),
@@ -494,6 +512,10 @@ export default function CommandCenterDashboard() {
     ];
 
     return () => {
+      if (districtRealtimeDebounceRef.current) {
+        clearTimeout(districtRealtimeDebounceRef.current);
+        districtRealtimeDebounceRef.current = null;
+      }
       unsubs.forEach(fn => fn());
     };
   }, [user?.id, fetchDistrictState]);

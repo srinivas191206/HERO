@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../../context/AuthContext';
+import { useI18n } from '../../context/I18nContext';
 import { getDefaultRouteForRole } from '../../auth/permissions';
 import { SupabaseStateClient } from '../../services/cloud/SupabaseStateClient';
 import HeroSmsGateway from '../../plugins/HeroSmsGatewayPlugin';
@@ -125,12 +126,12 @@ const COPY: Record<
 export default function LoginPage() {
   const router = useRouter();
   const { login, isAuthenticated, user, isLoading } = useAuth();
+  const { language, setLanguage } = useI18n();
 
   const [badgeNumber, setBadgeNumber] = useState<string>('');
   const [pin, setPin] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [rememberDevice, setRememberDevice] = useState<boolean>(false);
-  const [language, setLanguage] = useState<LoginLanguage>('en');
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [error, setError] = useState<string | null>(null);
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
@@ -181,9 +182,6 @@ export default function LoginPage() {
         if (savedIdentifier) setBadgeNumber(savedIdentifier);
       }
 
-      const savedLang = localStorage.getItem('hero_language') || localStorage.getItem('hero_login_lang');
-      if (savedLang === 'en' || savedLang === 'te' || savedLang === 'hi') setLanguage(savedLang);
-
       const savedTheme = localStorage.getItem('hero_login_theme');
       if (savedTheme === 'light' || savedTheme === 'dark') {
         setTheme(savedTheme);
@@ -196,7 +194,7 @@ export default function LoginPage() {
       .then(list => {
         if (Array.isArray(list)) setStationIndex(list);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => clearTimeout(initTimer);
   }, []);
@@ -221,11 +219,6 @@ export default function LoginPage() {
 
   const handleLanguageChange = (nextLang: LoginLanguage) => {
     setLanguage(nextLang);
-    try {
-      localStorage.setItem('hero_login_lang', nextLang);
-      localStorage.setItem('hero_language', nextLang);
-      document.documentElement.lang = nextLang;
-    } catch {}
   };
 
   const handleToggleTheme = () => {
@@ -234,7 +227,7 @@ export default function LoginPage() {
     try {
       const systemTheme: ThemeMode =
         typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-color-scheme: dark)').matches
+          window.matchMedia?.('(prefers-color-scheme: dark)').matches
           ? 'dark'
           : 'light';
       if (nextTheme === systemTheme) {
@@ -244,7 +237,7 @@ export default function LoginPage() {
       } else {
         localStorage.setItem('hero_login_theme', nextTheme);
       }
-    } catch {}
+    } catch { }
   };
 
   const switchMode = (mode: 'local' | 'cloud') => {
@@ -469,17 +462,15 @@ export default function LoginPage() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col font-sans overflow-x-hidden transition-colors duration-200 ${
-        isDark ? 'bg-[#07152B] text-slate-100' : 'bg-[#F4F7FB] text-[#0B2348]'
-      }`}
+      className={`min-h-screen flex flex-col font-sans overflow-x-hidden transition-colors duration-200 ${isDark ? 'bg-[#07152B] text-slate-100' : 'bg-[#F4F7FB] text-[#0B2348]'
+        }`}
     >
       {/* Top Government Branding Header */}
       <header
-        className={`w-full border-b px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 z-20 ${
-          isDark
+        className={`w-full border-b px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 z-20 ${isDark
             ? 'bg-[#0B1C38] border-slate-700/80 text-white'
             : 'bg-white border-[#DCE3ED] text-[#0B2348]'
-        }`}
+          }`}
       >
         {/* Header Left */}
         <div className="flex items-center gap-3 min-w-0">
@@ -505,9 +496,8 @@ export default function LoginPage() {
               {t.apPoliceEn}
             </div>
             <div
-              className={`text-[11px] font-semibold leading-tight mt-0.5 truncate ${
-                isDark ? 'text-slate-300' : 'text-[#53627A]'
-              }`}
+              className={`text-[11px] font-semibold leading-tight mt-0.5 truncate ${isDark ? 'text-slate-300' : 'text-[#53627A]'
+                }`}
             >
               {t.apPoliceTe}
             </div>
@@ -519,9 +509,8 @@ export default function LoginPage() {
             <div>
               <div className="text-sm font-black tracking-tight leading-none">HERO</div>
               <div
-                className={`text-[10px] font-bold tracking-wider uppercase mt-0.5 leading-none ${
-                  isDark ? 'text-slate-300' : 'text-[#53627A]'
-                }`}
+                className={`text-[10px] font-bold tracking-wider uppercase mt-0.5 leading-none ${isDark ? 'text-slate-300' : 'text-[#53627A]'
+                  }`}
               >
                 {t.portalSubtitle}
               </div>
@@ -535,15 +524,14 @@ export default function LoginPage() {
             type="button"
             onClick={() => handleLanguageChange('en')}
             aria-pressed={language === 'en'}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
-              language === 'en'
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${language === 'en'
                 ? isDark
                   ? 'bg-slate-800 border-sky-400 text-white'
                   : 'bg-[#F8FAFD] border-[#1557A6] text-[#0B2348]'
                 : isDark
                   ? 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-800'
                   : 'bg-white border-[#DCE3ED] text-[#53627A] hover:bg-slate-50'
-            }`}
+              }`}
           >
             <Globe className="w-3.5 h-3.5" aria-hidden="true" />
             <span>English</span>
@@ -554,15 +542,14 @@ export default function LoginPage() {
             type="button"
             onClick={() => handleLanguageChange('te')}
             aria-pressed={language === 'te'}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
-              language === 'te'
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${language === 'te'
                 ? isDark
                   ? 'bg-slate-800 border-sky-400 text-white'
                   : 'bg-[#EAF2FC] border-[#1557A6] text-[#0B2348]'
                 : isDark
                   ? 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-800'
                   : 'bg-white border-[#DCE3ED] text-[#53627A] hover:bg-slate-50'
-            }`}
+              }`}
           >
             తెలుగు
           </button>
@@ -571,15 +558,14 @@ export default function LoginPage() {
             type="button"
             onClick={() => handleLanguageChange('hi')}
             aria-pressed={language === 'hi'}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
-              language === 'hi'
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${language === 'hi'
                 ? isDark
                   ? 'bg-slate-800 border-sky-400 text-white'
                   : 'bg-[#EAF2FC] border-[#1557A6] text-[#0B2348]'
                 : isDark
                   ? 'bg-slate-900/60 border-slate-700 text-slate-300 hover:bg-slate-800'
                   : 'bg-white border-[#DCE3ED] text-[#53627A] hover:bg-slate-50'
-            }`}
+              }`}
           >
             हिन्दी
           </button>
@@ -589,11 +575,10 @@ export default function LoginPage() {
             onClick={handleToggleTheme}
             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            className={`p-2 rounded-lg border cursor-pointer transition ${
-              isDark
+            className={`p-2 rounded-lg border cursor-pointer transition ${isDark
                 ? 'bg-slate-800 border-slate-600 text-amber-300 hover:bg-slate-700'
                 : 'bg-white border-[#DCE3ED] text-[#0B2348] hover:bg-slate-50'
-            }`}
+              }`}
           >
             {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           </button>
@@ -601,9 +586,9 @@ export default function LoginPage() {
       </header>
 
       {/* Main Split Stage with Official HERO_BG Artwork */}
-      <main className="relative flex-1 flex flex-col lg:flex-row items-center justify-center lg:justify-end px-4 py-6 sm:px-8 lg:px-14 xl:px-20">
+      <main className="relative flex-1 flex flex-col lg:flex-row items-center justify-center lg:justify-end px-4 pt-4 pb-20 sm:px-8 sm:py-6 lg:px-14 xl:px-20">
         {/* Unified Single HERO_BG <picture> (Preload-scanner discoverable WebP + PNG fallback across Desktop & Mobile) */}
-        <picture className="w-full max-w-[460px] mb-5 rounded-2xl overflow-hidden border border-[#DCE3ED] shadow-md bg-white aspect-[16/9] block lg:max-w-none lg:mb-0 lg:rounded-none lg:border-0 lg:shadow-none lg:bg-transparent lg:aspect-auto lg:absolute lg:inset-0 lg:pointer-events-none">
+        <picture className="w-full max-w-[460px] mb-4 rounded-2xl overflow-hidden border border-[#DCE3ED] shadow-md bg-white aspect-[16/9] block lg:max-w-none lg:mb-0 lg:rounded-none lg:border-0 lg:shadow-none lg:bg-transparent lg:aspect-auto lg:absolute lg:inset-0 lg:pointer-events-none">
           <source srcSet="/hero-bg.webp" type="image/webp" />
           <img
             src="/hero-bg.png"
@@ -612,7 +597,7 @@ export default function LoginPage() {
             height={941}
             fetchPriority="high"
             decoding="async"
-            className="w-full h-full object-cover object-left lg:object-center"
+            className="w-full h-full object-contain bg-[#EAF2FC] lg:bg-transparent lg:object-cover lg:object-center"
           />
         </picture>
         {isDark && (
@@ -625,20 +610,18 @@ export default function LoginPage() {
         {/* Right Side Login Card – Secure Access */}
         <section
           aria-label="Secure Login"
-          className={`relative z-10 w-full max-w-[440px] rounded-2xl border p-6 sm:p-7 transition-colors ${
-            isDark
+          className={`relative z-10 w-full max-w-[440px] rounded-2xl border p-6 sm:p-7 transition-colors ${isDark
               ? 'bg-[#0D2140]/95 border-slate-700 text-white shadow-[0_24px_60px_-12px_rgba(0,0,0,0.6)] backdrop-blur-md'
               : 'bg-white/95 border-[#DCE3ED] text-[#0B2348] shadow-[0_24px_60px_-12px_rgba(11,35,72,0.18)] backdrop-blur-md'
-          }`}
+            }`}
         >
           {/* Card Heading */}
           <div className="flex items-center gap-3.5 pb-4">
             <div
-              className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 border ${
-                isDark
+              className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 border ${isDark
                   ? 'bg-[#15315B] border-slate-600 text-sky-300'
                   : 'bg-[#EAF2FC] border-[#DCE3ED] text-[#0B2348]'
-              }`}
+                }`}
             >
               <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
@@ -667,9 +650,8 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => setShowModeInfo(!showModeInfo)}
                     aria-label="Connection mode details"
-                    className={`p-0.5 rounded-full cursor-pointer ${
-                      isDark ? 'text-slate-400 hover:text-white' : 'text-[#53627A] hover:text-[#0B2348]'
-                    }`}
+                    className={`p-0.5 rounded-full cursor-pointer ${isDark ? 'text-slate-400 hover:text-white' : 'text-[#53627A] hover:text-[#0B2348]'
+                      }`}
                   >
                     <Info className="w-3.5 h-3.5" />
                   </button>
@@ -678,11 +660,10 @@ export default function LoginPage() {
 
               {showModeInfo && (
                 <p
-                  className={`text-[11px] mb-2 p-2.5 rounded-lg border leading-relaxed ${
-                    isDark
+                  className={`text-[11px] mb-2 p-2.5 rounded-lg border leading-relaxed ${isDark
                       ? 'bg-slate-800/80 border-slate-700 text-slate-300'
                       : 'bg-[#F4F8FD] border-[#DCE3ED] text-[#53627A]'
-                  }`}
+                    }`}
                 >
                   Use <strong>District Node</strong> for local offline/LAN mesh terminals (:5001) or{' '}
                   <strong>State Cloud</strong> for centralized Supabase access.
@@ -694,29 +675,27 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => switchMode('local')}
                   aria-pressed={connectionMode === 'local'}
-                  className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                    connectionMode === 'local'
+                  className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition cursor-pointer ${connectionMode === 'local'
                       ? isDark
                         ? 'border-sky-400 bg-[#15315B] text-white'
                         : 'border-[#1557A6] bg-[#EAF2FC] text-[#0B2348]'
                       : isDark
                         ? 'border-slate-700 bg-slate-900/50 text-slate-300 hover:bg-slate-800'
                         : 'border-[#DCE3ED] bg-white text-[#53627A] hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <RadioTower
-                    className={`w-4 h-4 flex-shrink-0 ${
-                      connectionMode === 'local'
+                    className={`w-4 h-4 flex-shrink-0 ${connectionMode === 'local'
                         ? isDark
                           ? 'text-sky-300'
                           : 'text-[#1557A6]'
                         : 'opacity-70'
-                    }`}
+                      }`}
                     aria-hidden="true"
                   />
-                  <div className="min-w-0 pr-3">
-                    <div className="text-xs font-bold leading-tight truncate">{t.districtNode}</div>
-                    <div className="text-[10px] opacity-80 leading-tight mt-0.5 truncate">
+                  <div className="min-w-0 pr-4">
+                    <div className="text-[11px] sm:text-xs font-bold leading-snug break-words">{t.districtNode}</div>
+                    <div className="text-[9.5px] sm:text-[10px] opacity-80 leading-snug mt-0.5 break-words">
                       {t.districtSub}
                     </div>
                   </div>
@@ -734,29 +713,27 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => switchMode('cloud')}
                   aria-pressed={connectionMode === 'cloud'}
-                  className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                    connectionMode === 'cloud'
+                  className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition cursor-pointer ${connectionMode === 'cloud'
                       ? isDark
                         ? 'border-sky-400 bg-[#15315B] text-white'
                         : 'border-[#1557A6] bg-[#EAF2FC] text-[#0B2348]'
                       : isDark
                         ? 'border-slate-700 bg-slate-900/50 text-slate-300 hover:bg-slate-800'
                         : 'border-[#DCE3ED] bg-white text-[#53627A] hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   <Cloud
-                    className={`w-4 h-4 flex-shrink-0 ${
-                      connectionMode === 'cloud'
+                    className={`w-4 h-4 flex-shrink-0 ${connectionMode === 'cloud'
                         ? isDark
                           ? 'text-sky-300'
                           : 'text-[#1557A6]'
                         : 'opacity-70'
-                    }`}
+                      }`}
                     aria-hidden="true"
                   />
-                  <div className="min-w-0 pr-3">
-                    <div className="text-xs font-bold leading-tight truncate">{t.stateCloud}</div>
-                    <div className="text-[10px] opacity-80 leading-tight mt-0.5 truncate">
+                  <div className="min-w-0 pr-4">
+                    <div className="text-[11px] sm:text-xs font-bold leading-snug break-words">{t.stateCloud}</div>
+                    <div className="text-[9.5px] sm:text-[10px] opacity-80 leading-snug mt-0.5 break-words">
                       {t.stateSub}
                     </div>
                   </div>
@@ -775,9 +752,8 @@ export default function LoginPage() {
             {/* Offline District & Police Station Quick Selector */}
             {connectionMode === 'local' && (
               <div
-                className={`p-3 rounded-xl border space-y-2.5 text-xs ${
-                  isDark ? 'bg-slate-900/60 border-slate-700 text-slate-200' : 'bg-[#F4F8FD] border-[#DCE3ED] text-[#0B2348]'
-                }`}
+                className={`p-3 rounded-xl border space-y-2.5 text-xs ${isDark ? 'bg-slate-900/60 border-slate-700 text-slate-200' : 'bg-[#F4F8FD] border-[#DCE3ED] text-[#0B2348]'
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-80">
@@ -809,11 +785,10 @@ export default function LoginPage() {
                             setPin('');
                           }
                         }}
-                        className={`px-2 py-1 rounded-md cursor-pointer transition ${
-                          portalPresetType === opt.id
+                        className={`px-2 py-1 rounded-md cursor-pointer transition ${portalPresetType === opt.id
                             ? 'bg-[#0B2348] text-white'
                             : 'text-[#53627A] hover:text-[#0B2348]'
-                        }`}
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -882,11 +857,10 @@ export default function LoginPage() {
                 {connectionMode === 'cloud' ? 'Official Email' : 'Badge Number or Official Email'}
               </label>
               <div
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border transition ${
-                  isDark
+                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border transition ${isDark
                     ? 'bg-slate-900/70 border-slate-700 focus-within:border-sky-400'
                     : 'bg-white border-[#DCE3ED] focus-within:border-[#1557A6] focus-within:ring-2 focus-within:ring-[#EAF2FC]'
-                }`}
+                  }`}
               >
                 <Mail
                   className={`w-4 h-4 flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-[#53627A]'}`}
@@ -906,11 +880,10 @@ export default function LoginPage() {
                   }
                   value={badgeNumber}
                   onChange={(e) => setBadgeNumber(e.target.value)}
-                  className={`w-full bg-transparent border-none outline-none text-sm font-medium ${
-                    isDark
+                  className={`w-full bg-transparent border-none outline-none text-sm font-medium ${isDark
                       ? 'text-white placeholder-slate-400'
                       : 'text-[#0B2348] placeholder-[#53627A]/80'
-                  }`}
+                    }`}
                   required
                 />
               </div>
@@ -922,11 +895,10 @@ export default function LoginPage() {
                 Password
               </label>
               <div
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border transition ${
-                  isDark
+                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border transition ${isDark
                     ? 'bg-slate-900/70 border-slate-700 focus-within:border-sky-400'
                     : 'bg-white border-[#DCE3ED] focus-within:border-[#1557A6] focus-within:ring-2 focus-within:ring-[#EAF2FC]'
-                }`}
+                  }`}
               >
                 <Lock
                   className={`w-4 h-4 flex-shrink-0 ${isDark ? 'text-slate-400' : 'text-[#53627A]'}`}
@@ -941,11 +913,10 @@ export default function LoginPage() {
                   placeholder={t.passwordPlaceholder}
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  className={`w-full bg-transparent border-none outline-none text-sm font-medium ${
-                    isDark
+                  className={`w-full bg-transparent border-none outline-none text-sm font-medium ${isDark
                       ? 'text-white placeholder-slate-400'
                       : 'text-[#0B2348] placeholder-[#53627A]/80'
-                  }`}
+                    }`}
                   required
                 />
                 <button
@@ -953,9 +924,8 @@ export default function LoginPage() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
-                  className={`p-1 rounded-md cursor-pointer transition ${
-                    isDark ? 'text-slate-400 hover:text-white' : 'text-[#53627A] hover:text-[#0B2348]'
-                  }`}
+                  className={`p-1 rounded-md cursor-pointer transition ${isDark ? 'text-slate-400 hover:text-white' : 'text-[#53627A] hover:text-[#0B2348]'
+                    }`}
                 >
                   {showPassword ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                 </button>
@@ -966,9 +936,8 @@ export default function LoginPage() {
             <div className="flex items-center justify-between text-xs pt-0.5">
               <label
                 htmlFor="hero-remember-device"
-                className={`inline-flex items-center gap-2 cursor-pointer select-none font-medium ${
-                  isDark ? 'text-slate-300' : 'text-[#53627A]'
-                }`}
+                className={`inline-flex items-center gap-2 cursor-pointer select-none font-medium ${isDark ? 'text-slate-300' : 'text-[#53627A]'
+                  }`}
               >
                 <input
                   id="hero-remember-device"
@@ -987,9 +956,8 @@ export default function LoginPage() {
                   setResetStatus(null);
                   setShowForgotModal(true);
                 }}
-                className={`font-semibold cursor-pointer hover:underline ${
-                  isDark ? 'text-sky-300' : 'text-[#1557A6]'
-                }`}
+                className={`font-semibold cursor-pointer hover:underline ${isDark ? 'text-sky-300' : 'text-[#1557A6]'
+                  }`}
               >
                 {t.forgotPassword}
               </button>
@@ -1037,11 +1005,10 @@ export default function LoginPage() {
 
             {/* Security Footer */}
             <div
-              className={`rounded-xl border px-3.5 py-2.5 flex items-center gap-3 text-xs ${
-                isDark
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center gap-3 text-xs ${isDark
                   ? 'bg-slate-900/60 border-slate-700 text-slate-300'
                   : 'bg-[#F4F8FD] border-[#DCE3ED] text-[#53627A]'
-              }`}
+                }`}
             >
               <ShieldCheck
                 className={`w-5 h-5 flex-shrink-0 ${isDark ? 'text-sky-300' : 'text-[#0B2348]'}`}
@@ -1056,9 +1023,8 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowDistrictTools(!showDistrictTools)}
-                  className={`w-full flex items-center justify-between text-[11px] font-bold py-1 cursor-pointer ${
-                    isDark ? 'text-slate-300 hover:text-white' : 'text-[#53627A] hover:text-[#0B2348]'
-                  }`}
+                  className={`w-full flex items-center justify-between text-[11px] font-bold py-1 cursor-pointer ${isDark ? 'text-slate-300 hover:text-white' : 'text-[#53627A] hover:text-[#0B2348]'
+                    }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Settings className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1072,9 +1038,8 @@ export default function LoginPage() {
 
                 {showDistrictTools && (
                   <div
-                    className={`mt-2 p-3 rounded-xl border space-y-3 text-xs ${
-                      isDark ? 'bg-slate-900/70 border-slate-700' : 'bg-[#F4F8FD] border-[#DCE3ED]'
-                    }`}
+                    className={`mt-2 p-3 rounded-xl border space-y-3 text-xs ${isDark ? 'bg-slate-900/70 border-slate-700' : 'bg-[#F4F8FD] border-[#DCE3ED]'
+                      }`}
                   >
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -1145,7 +1110,7 @@ export default function LoginPage() {
                         <input
                           id="tactical-server-ip"
                           type="text"
-                          placeholder="e.g. 192.168.0.103"
+                          placeholder="e.g. 192.168.1.36"
                           value={customIp}
                           onChange={(e) => setCustomIp(e.target.value)}
                           className="flex-1 px-2.5 py-1.5 bg-white border border-[#DCE3ED] rounded-lg text-xs font-mono text-[#0B2348] focus:outline-none focus:border-[#1557A6]"
@@ -1184,9 +1149,8 @@ export default function LoginPage() {
           className="fixed inset-0 bg-[#0B2348]/45 backdrop-blur-xs z-40 flex items-center justify-center p-4"
         >
           <div
-            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${
-              isDark ? 'bg-[#0D2140] border-slate-700 text-white' : 'bg-white border-[#DCE3ED] text-[#0B2348]'
-            }`}
+            className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl space-y-4 ${isDark ? 'bg-[#0D2140] border-slate-700 text-white' : 'bg-white border-[#DCE3ED] text-[#0B2348]'
+              }`}
           >
             <div className="flex items-center justify-between">
               <h2 id="forgot-password-title" className="text-base font-extrabold">
@@ -1214,19 +1178,17 @@ export default function LoginPage() {
                 placeholder="name@ap.gov.in or badge ID"
                 value={resetEmail}
                 onChange={(e) => setResetEmail(e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none ${
-                  isDark
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none ${isDark
                     ? 'bg-slate-900 border-slate-700 text-white focus:border-sky-400'
                     : 'bg-white border-[#DCE3ED] text-[#0B2348] focus:border-[#1557A6]'
-                }`}
+                  }`}
               />
               {resetStatus && (
                 <div
-                  className={`p-2.5 rounded-xl border text-xs font-semibold ${
-                    resetStatus.ok
+                  className={`p-2.5 rounded-xl border text-xs font-semibold ${resetStatus.ok
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                       : 'bg-red-50 border-red-200 text-[#E5242A]'
-                  }`}
+                    }`}
                 >
                   {resetStatus.text}
                 </div>

@@ -288,8 +288,26 @@ export default function CityMapPage() {
     const scheduleRefresh = () => {
       if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = window.setTimeout(() => {
+        debounceTimerRef.current = null;
         void loadMapData(true);
       }, 600);
+    };
+
+    // Throttle high-frequency officer:telemetry refreshes so continuous GPS pings don't starve the API
+    let lastTelemetryRefresh = 0;
+    let telemetryTimer: number | null = null;
+    const scheduleTelemetryRefresh = () => {
+      const elapsed = Date.now() - lastTelemetryRefresh;
+      if (elapsed >= 5000) {
+        lastTelemetryRefresh = Date.now();
+        void loadMapData(true);
+      } else if (telemetryTimer === null) {
+        telemetryTimer = window.setTimeout(() => {
+          telemetryTimer = null;
+          lastTelemetryRefresh = Date.now();
+          void loadMapData(true);
+        }, 5000 - elapsed);
+      }
     };
 
     const unsubs = [
@@ -299,7 +317,7 @@ export default function CityMapPage() {
       subscribeCityEvent('verification:updated', scheduleRefresh),
       subscribeCityEvent('assignment:created', scheduleRefresh),
       subscribeCityEvent('assignment:updated', scheduleRefresh),
-      subscribeCityEvent('officer:telemetry', scheduleRefresh),
+      subscribeCityEvent('officer:telemetry', scheduleTelemetryRefresh),
       subscribeCityEvent('officer:status_change', scheduleRefresh),
       subscribeCityEvent('sos:received', scheduleRefresh),
       subscribeCityEvent('socket:reconnected', scheduleRefresh)
@@ -307,6 +325,7 @@ export default function CityMapPage() {
 
     return () => {
       if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
+      if (telemetryTimer !== null) window.clearTimeout(telemetryTimer);
       unsubs.forEach((unsub) => unsub());
     };
   }, [subscribeCityEvent, loadMapData]);

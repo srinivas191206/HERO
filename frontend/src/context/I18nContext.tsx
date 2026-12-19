@@ -54,6 +54,22 @@ export interface OfficerTranslations {
   savingBtn: string;
   savedReportsTitle: string;
   noReportsYet: string;
+  connectedLabel: string;
+  offlineQueueLabel: string;
+  localNodeLinked: string;
+  missionInboxTitle: string;
+  missionInboxSubtitle: string;
+  activeLabel: string;
+  closedCancelledLabel: string;
+  noActiveMissions: string;
+  noHistoryMissions: string;
+  sosEmergencyWord: string;
+  sosTapLabel: string;
+  sosBroadcastingLabel: string;
+  sosBroadcastSub: string;
+  availabilityPrompt: string;
+  sectorPersonnel: string;
+  availabilityLabels: Record<string, string>;
   incidentTypes: Record<string, string>;
   statuses: Record<string, string>;
 }
@@ -165,6 +181,26 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       savingBtn: 'Saving...',
       savedReportsTitle: 'Local & Relayed Incident Queue',
       noReportsYet: 'No offline incidents recorded yet.',
+      connectedLabel: 'CONNECTED',
+      offlineQueueLabel: 'OFFLINE QUEUE',
+      localNodeLinked: 'LOCAL NODE LINKED',
+      missionInboxTitle: 'Mission Inbox & Execution',
+      missionInboxSubtitle: 'Assigned missions for',
+      activeLabel: 'Active',
+      closedCancelledLabel: 'Closed/Cancelled',
+      noActiveMissions: 'No active dispatched missions assigned to you or your team.',
+      noHistoryMissions: 'No completed or cancelled mission history recorded yet.',
+      sosEmergencyWord: 'EMERGENCY',
+      sosTapLabel: 'TAP TO TRIGGER SOS',
+      sosBroadcastingLabel: 'SOS BEACON BROADCASTING...',
+      sosBroadcastSub: 'IMMEDIATELY BROADCASTS EMERGENCY TO ALL MESH TERMINALS',
+      availabilityPrompt: 'Update Availability Status:',
+      sectorPersonnel: 'Sector Personnel',
+      availabilityLabels: {
+        Available: 'Available',
+        Patrolling: 'Patrolling',
+        Busy: 'Busy'
+      },
       incidentTypes: {
         flood: 'Flooding / Waterlogging',
         fire: 'Fire / Explosion',
@@ -267,6 +303,26 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       savingBtn: 'సేవ్ అవుతోంది...',
       savedReportsTitle: 'స్థానిక & రిలే సంఘటన క్యూ',
       noReportsYet: 'ఇంకా ఆఫ్‌లైన్ సంఘటనలు నమోదు కాలేదు.',
+      connectedLabel: 'కనెక్ట్ అయింది',
+      offlineQueueLabel: 'ఆఫ్‌లైన్ క్యూ',
+      localNodeLinked: 'స్థానిక నోడ్ లింక్ అయింది',
+      missionInboxTitle: 'మిషన్ ఇన్‌బాక్స్ & అమలు',
+      missionInboxSubtitle: 'కేటాయించిన మిషన్లు:',
+      activeLabel: 'క్రియాశీలం',
+      closedCancelledLabel: 'ముగిసినవి/రద్దయినవి',
+      noActiveMissions: 'మీకు లేదా మీ బృందానికి కేటాయించిన క్రియాశీల మిషన్లు లేవు.',
+      noHistoryMissions: 'ఇంకా పూర్తయిన లేదా రద్దయిన మిషన్ చరిత్ర లేదు.',
+      sosEmergencyWord: 'అత్యవసరం',
+      sosTapLabel: 'అత్యవసర బటన్ / SOS పంపండి',
+      sosBroadcastingLabel: 'SOS సిగ్నల్ ప్రసారమవుతోంది...',
+      sosBroadcastSub: 'అన్ని మెష్ టెర్మినళ్లకు వెంటనే అత్యవసర హెచ్చరిక పంపబడుతుంది',
+      availabilityPrompt: 'అందుబాటు స్థితి మార్పు:',
+      sectorPersonnel: 'సహచర సిబ్బంది',
+      availabilityLabels: {
+        Available: 'సిద్ధంగా ఉన్నారు',
+        Patrolling: 'గస్తీలో ఉన్నారు',
+        Busy: 'వేరే పనిలో ఉన్నారు'
+      },
       incidentTypes: {
         flood: 'వరద / నీరు నిలవడం',
         fire: 'అగ్ని ప్రమాదం / పేలుడు',
@@ -369,6 +425,26 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       savingBtn: 'सेव हो रहा है...',
       savedReportsTitle: 'स्थानीय व रिले घटना सूची',
       noReportsYet: 'अभी तक कोई ऑफ़लाइन घटना दर्ज नहीं हुई।',
+      connectedLabel: 'कनेक्टेड',
+      offlineQueueLabel: 'ऑफ़लाइन क्यू',
+      localNodeLinked: 'स्थानीय नोड जुड़ा है',
+      missionInboxTitle: 'मिशन इनबॉक्स व निष्पादन',
+      missionInboxSubtitle: 'नियुक्त मिशन:',
+      activeLabel: 'सक्रिय',
+      closedCancelledLabel: 'पूर्ण/रद्द',
+      noActiveMissions: 'आपको या आपकी टीम को कोई सक्रिय मिशन नहीं सौंपा गया है।',
+      noHistoryMissions: 'अभी तक कोई पूर्ण या रद्द मिशन इतिहास नहीं है।',
+      sosEmergencyWord: 'आपातकाल',
+      sosTapLabel: 'आपातकालीन बटन / SOS भेजें',
+      sosBroadcastingLabel: 'SOS सिग्नल प्रसारित हो रहा है...',
+      sosBroadcastSub: 'सभी मेश टर्मिनलों पर तुरंत आपातकालीन अलर्ट भेजा जाएगा',
+      availabilityPrompt: 'उपलब्धता स्थिति बदलें:',
+      sectorPersonnel: 'सहायक कर्मी',
+      availabilityLabels: {
+        Available: 'उपलब्ध',
+        Patrolling: 'गश्त पर',
+        Busy: 'व्यस्त'
+      },
       incidentTypes: {
         flood: 'बाढ़ / जलभराव',
         fire: 'आग / विस्फोट',

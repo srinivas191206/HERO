@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { HelpCircle, Volume2, VolumeX, X, ChevronLeft, ChevronRight, Globe } from 'lucide-react';
 import { AppLanguage, useI18n } from '../../context/I18nContext';
 
@@ -40,6 +41,8 @@ export function GlobalAccessibilityControls() {
     return () => window.removeEventListener('keydown', onKey);
   }, [isOnboardingOpen, completeOnboarding]);
 
+  const pathname = usePathname();
+  const hasBottomNav = pathname === '/officer' || pathname?.startsWith('/officer/');
   const currentStep = t.onboardingSteps[stepIdx] || t.onboardingSteps[0];
   const isLast = stepIdx >= t.onboardingSteps.length - 1;
 
@@ -49,7 +52,9 @@ export function GlobalAccessibilityControls() {
       <div
         role="region"
         aria-label="Language, voice assistance, and onboarding guide"
-        className="print:hidden fixed bottom-20 sm:bottom-3 right-2 sm:right-3 z-50 flex flex-wrap items-center justify-end gap-1 rounded-full bg-slate-900/92 text-white px-2 py-1 shadow-lg border border-slate-700/80 backdrop-blur max-w-[calc(100vw-16px)]"
+        className={`print:hidden fixed ${
+          hasBottomNav ? 'bottom-[84px]' : 'bottom-3'
+        } sm:bottom-3 right-2 sm:right-3 z-50 flex items-center justify-end gap-0.5 sm:gap-1 rounded-full bg-slate-900/95 text-white px-1.5 sm:px-2 py-0.5 sm:py-1 shadow-lg border border-slate-700/80 backdrop-blur max-w-[calc(100vw-16px)]`}
       >
         <Globe className="w-3.5 h-3.5 text-sky-400 hidden sm:inline ml-0.5" aria-hidden="true" />
         {LANG_OPTIONS.map((opt) => (

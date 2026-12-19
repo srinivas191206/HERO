@@ -146,12 +146,12 @@ function emitScopedEvent(
   if (!socketManager) return;
   const io = socketManager.getIO();
   const districtId = target.districtId || getActiveDistrictId();
-  io.to('state_admins').emit(eventName, payload);
-  io.to(`district:${districtId}:dispatchers`).emit(eventName, payload);
-  if (target.cityId) io.to(`city:${target.cityId}`).emit(eventName, payload);
-  if (target.policeStationId) io.to(`station:${target.policeStationId}`).emit(eventName, payload);
-  if (target.teamId) io.to(`district:${districtId}:team:${target.teamId}`).emit(eventName, payload);
-  if (target.assigneeId) io.to(`user:${target.assigneeId}`).emit(eventName, payload);
+  const rooms: string[] = ['state_admins', `district:${districtId}:dispatchers`];
+  if (target.cityId) rooms.push(`city:${target.cityId}`);
+  if (target.policeStationId) rooms.push(`station:${target.policeStationId}`);
+  if (target.teamId) rooms.push(`district:${districtId}:team:${target.teamId}`);
+  if (target.assigneeId) rooms.push(`user:${target.assigneeId}`);
+  io.to(rooms).emit(eventName, payload);
 }
 
 /**
@@ -183,26 +183,26 @@ function broadcastIncidentToHierarchy(
     incident
   };
 
+  const fullRooms: string[] = [
+    `district:${targetDistrictId}:global`,
+    `district:${targetDistrictId}:dispatchers`,
+    'state_admins'
+  ];
+  if (cityId) fullRooms.push(`city:${cityId}`);
+  if (stationId) fullRooms.push(`station:${stationId}`);
+
   if (options?.emitReceived) {
-    io.to(`district:${targetDistrictId}:global`).emit('sos:received', incPayload);
-    io.to(`district:${targetDistrictId}:dispatchers`).emit('sos:received', incPayload);
-    if (cityId) io.to(`city:${cityId}`).emit('sos:received', incPayload);
-    if (stationId) io.to(`station:${stationId}`).emit('sos:received', incPayload);
-    io.to('state_admins').emit('sos:received', incPayload);
+    io.to(fullRooms).emit('sos:received', incPayload);
   }
 
   if (options?.emitEscalated) {
-    io.to('state_admins').emit('sos:escalated', incPayload);
-    io.to(`district:${targetDistrictId}:dispatchers`).emit('sos:escalated', incPayload);
-    if (cityId) io.to(`city:${cityId}`).emit('sos:escalated', incPayload);
-    if (stationId) io.to(`station:${stationId}`).emit('sos:escalated', incPayload);
+    const escalatedRooms: string[] = ['state_admins', `district:${targetDistrictId}:dispatchers`];
+    if (cityId) escalatedRooms.push(`city:${cityId}`);
+    if (stationId) escalatedRooms.push(`station:${stationId}`);
+    io.to(escalatedRooms).emit('sos:escalated', incPayload);
   }
 
-  io.to(`district:${targetDistrictId}:global`).emit('incident:updated', incPayload);
-  io.to(`district:${targetDistrictId}:dispatchers`).emit('incident:updated', incPayload);
-  if (cityId) io.to(`city:${cityId}`).emit('incident:updated', incPayload);
-  if (stationId) io.to(`station:${stationId}`).emit('incident:updated', incPayload);
-  io.to('state_admins').emit('incident:updated', incPayload);
+  io.to(fullRooms).emit('incident:updated', incPayload);
 }
 
 async function requireOnlineStateLink(_req: AuthenticatedRequest, res: Response, next: express.NextFunction) {
@@ -335,30 +335,60 @@ router.get('/officers', authenticateJWT, (req: AuthenticatedRequest, res: Respon
       params.push(scope.cityId, scope.cityId);
     }
 
+    if (!canSeeTelemetry) {
+      const officers = db.prepare(`
+        SELECT u.id, u.badge_number as badgeNumber, u.name, u.role, u.status, u.battery,
+               u.team_id as teamId, t.name as teamName, u.district_id as districtId,
+               COALESCE(u.city_id, ps.city_id) as cityId, c.name as cityName,
+               u.police_station_id as policeStationId, ps.name as policeStationName,
+               u.last_heartbeat as lastHeartbeat
+        FROM users u
+        LEFT JOIN teams t ON u.team_id = t.id
+        LEFT JOIN police_stations ps ON u.police_station_id = ps.id
+        LEFT JOIN cities c ON COALESCE(u.city_id, ps.city_id) = c.id
+        WHERE ${conditions.join(' AND ')}
+      `).all(...params) as any[];
+
+      return res.json(officers.map(off => ({ ...off, location: null })));
+    }
+
     const officers = db.prepare(`
+      WITH latest_gps AS (
+        SELECT officer_id, latitude, longitude, heading, speed, accuracy,
+               network_quality as networkQuality, timestamp,
+               ROW_NUMBER() OVER (PARTITION BY officer_id ORDER BY timestamp DESC) as rn
+        FROM gps_logs
+      )
       SELECT u.id, u.badge_number as badgeNumber, u.name, u.role, u.status, u.battery,
              u.team_id as teamId, t.name as teamName, u.district_id as districtId,
              COALESCE(u.city_id, ps.city_id) as cityId, c.name as cityName,
              u.police_station_id as policeStationId, ps.name as policeStationName,
-             u.last_heartbeat as lastHeartbeat
+             u.last_heartbeat as lastHeartbeat,
+             g.latitude as gpsLat, g.longitude as gpsLng, g.heading as gpsHeading,
+             g.speed as gpsSpeed, g.accuracy as gpsAccuracy,
+             g.networkQuality as gpsNetworkQuality, g.timestamp as gpsTimestamp
       FROM users u
       LEFT JOIN teams t ON u.team_id = t.id
       LEFT JOIN police_stations ps ON u.police_station_id = ps.id
       LEFT JOIN cities c ON COALESCE(u.city_id, ps.city_id) = c.id
+      LEFT JOIN latest_gps g ON g.officer_id = u.id AND g.rn = 1
       WHERE ${conditions.join(' AND ')}
     `).all(...params) as any[];
 
-    const latestGpsStmt = db.prepare(`
-      SELECT latitude, longitude, heading, speed, accuracy, network_quality as networkQuality, timestamp
-      FROM gps_logs
-      WHERE officer_id = ?
-      ORDER BY timestamp DESC
-      LIMIT 1
-    `);
-
-    const officersWithLocation = officers.map(off => ({
+    const officersWithLocation = officers.map(({ gpsLat, gpsLng, gpsHeading, gpsSpeed, gpsAccuracy, gpsNetworkQuality, gpsTimestamp, ...off }) => ({
       ...off,
-      location: canSeeTelemetry ? latestGpsStmt.get(off.id) || null : null
+      location:
+        gpsLat != null && gpsLng != null
+          ? {
+              latitude: gpsLat,
+              longitude: gpsLng,
+              heading: gpsHeading ?? null,
+              speed: gpsSpeed ?? null,
+              accuracy: gpsAccuracy ?? null,
+              networkQuality: gpsNetworkQuality ?? null,
+              timestamp: gpsTimestamp
+            }
+          : null
     }));
 
     res.json(officersWithLocation);
@@ -877,20 +907,24 @@ router.post('/incidents/sos-ping', authenticateGatewayOrPermission('incidents:cr
         isStop: result.isStop
       };
 
+      const fullRooms: string[] = [
+        `district:${targetDistrictId}:global`,
+        `district:${targetDistrictId}:dispatchers`,
+        'state_admins'
+      ];
+      if (result.incident.cityId) {
+        fullRooms.push(`city:${result.incident.cityId}`);
+      }
+      if (result.incident.policeStationId) {
+        fullRooms.push(`station:${result.incident.policeStationId}`);
+      }
+
       if (result.eventId) {
         const evtRecord = EventService.getEventById(result.eventId);
         if (evtRecord) {
-          io.to('state_admins').emit('event:received', { event: evtRecord, incident: result.incident });
-          io.to(`district:${targetDistrictId}:dispatchers`).emit('event:received', {
-            event: evtRecord,
-            incident: result.incident
-          });
-          if (result.incident.cityId) {
-            io.to(`city:${result.incident.cityId}`).emit('event:received', {
-              event: evtRecord,
-              incident: result.incident
-            });
-          }
+          const evtRooms: string[] = ['state_admins', `district:${targetDistrictId}:dispatchers`];
+          if (result.incident.cityId) evtRooms.push(`city:${result.incident.cityId}`);
+          io.to(evtRooms).emit('event:received', { event: evtRecord, incident: result.incident });
         }
       }
 
@@ -910,37 +944,17 @@ router.post('/incidents/sos-ping', authenticateGatewayOrPermission('incidents:cr
           incident: result.incident,
           source: 'safewalk'
         };
-        io.to(`district:${targetDistrictId}:global`).emit('sos:received', sosPayload);
-        io.to(`district:${targetDistrictId}:dispatchers`).emit('sos:received', sosPayload);
-        if (result.incident.cityId) {
-          io.to(`city:${result.incident.cityId}`).emit('sos:received', sosPayload);
-        }
-        if (result.incident.policeStationId) {
-          io.to(`station:${result.incident.policeStationId}`).emit('sos:received', sosPayload);
-        }
-        io.to('state_admins').emit('sos:received', sosPayload);
+        io.to(fullRooms).emit('sos:received', sosPayload);
       }
 
       if (result.autoEscalated) {
-        io.to('state_admins').emit('sos:escalated', incPayload);
-        io.to(`district:${targetDistrictId}:dispatchers`).emit('sos:escalated', incPayload);
-        if (result.incident.cityId) {
-          io.to(`city:${result.incident.cityId}`).emit('sos:escalated', incPayload);
-        }
-        if (result.incident.policeStationId) {
-          io.to(`station:${result.incident.policeStationId}`).emit('sos:escalated', incPayload);
-        }
+        const escRooms: string[] = ['state_admins', `district:${targetDistrictId}:dispatchers`];
+        if (result.incident.cityId) escRooms.push(`city:${result.incident.cityId}`);
+        if (result.incident.policeStationId) escRooms.push(`station:${result.incident.policeStationId}`);
+        io.to(escRooms).emit('sos:escalated', incPayload);
       }
 
-      io.to(`district:${targetDistrictId}:global`).emit('incident:updated', incPayload);
-      io.to(`district:${targetDistrictId}:dispatchers`).emit('incident:updated', incPayload);
-      if (result.incident.cityId) {
-        io.to(`city:${result.incident.cityId}`).emit('incident:updated', incPayload);
-      }
-      if (result.incident.policeStationId) {
-        io.to(`station:${result.incident.policeStationId}`).emit('incident:updated', incPayload);
-      }
-      io.to('state_admins').emit('incident:updated', incPayload);
+      io.to(fullRooms).emit('incident:updated', incPayload);
     }
 
     res.status(result.created ? 201 : 200).json({
@@ -1083,25 +1097,26 @@ router.post('/incidents/:id/transfer-station', authenticateJWT, requirePermissio
         verificationStatus: result.incident.verificationStatus,
         incident: result.incident
       };
-      io.to(`station:${result.station.id}`).emit('sos:received', incPayload);
-      io.to(`station:${result.station.id}`).emit('incident:updated', incPayload);
-      io.to(`station:${result.station.id}`).emit('message:receive', {
+      const msgPayload = {
         ...result.transferMessage,
         senderName: req.user.name
-      });
+      };
+      const incRooms: string[] = [
+        `station:${result.station.id}`,
+        `district:${result.station.districtId}:global`,
+        'state_admins'
+      ];
+      const msgRooms: string[] = [
+        `station:${result.station.id}`,
+        `district:${result.station.districtId}:dispatchers`
+      ];
       if (result.station.cityId) {
-        io.to(`city:${result.station.cityId}`).emit('incident:updated', incPayload);
-        io.to(`city:${result.station.cityId}`).emit('message:receive', {
-          ...result.transferMessage,
-          senderName: req.user.name
-        });
+        incRooms.push(`city:${result.station.cityId}`);
+        msgRooms.push(`city:${result.station.cityId}`);
       }
-      io.to(`district:${result.station.districtId}:global`).emit('incident:updated', incPayload);
-      io.to(`district:${result.station.districtId}:dispatchers`).emit('message:receive', {
-        ...result.transferMessage,
-        senderName: req.user.name
-      });
-      io.to('state_admins').emit('incident:updated', incPayload);
+      io.to(`station:${result.station.id}`).emit('sos:received', incPayload);
+      io.to(incRooms).emit('incident:updated', incPayload);
+      io.to(msgRooms).emit('message:receive', msgPayload);
     }
 
     res.json({ ok: true, ...result });

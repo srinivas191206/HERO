@@ -1,7 +1,7 @@
 // Automatic HERO District Command Node discovery for Desktop (Electron) & Mobile (USB adb reverse + Wi-Fi LAN)
 
-const DEFAULT_LAN_FALLBACK_HOST = process.env.NEXT_PUBLIC_DEV_LAN_IP || '192.168.1.33';
-const EXTRA_LAN_CANDIDATES = ['192.168.1.33', '192.168.1.16', '10.104.4.253'];
+const DEFAULT_LAN_FALLBACK_HOST = process.env.NEXT_PUBLIC_DEV_LAN_IP || '192.168.1.36';
+const EXTRA_LAN_CANDIDATES = ['192.168.1.36', '192.168.1.33', '192.168.1.16', '10.104.4.253'];
 
 async function probeHealth(baseUrl: string, timeoutMs = 1300): Promise<boolean> {
   if (typeof fetch === 'undefined') return false;
@@ -71,7 +71,7 @@ export async function resolveAutoBackendUrl(): Promise<string | null> {
         const parsed = new URL(matched);
         localStorage.setItem('tactical_server_ip', parsed.hostname);
         localStorage.setItem('hero_receiver_backend_url', matched);
-      } catch {}
+      } catch { }
     }
     return matched;
   }

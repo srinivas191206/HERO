@@ -9,6 +9,7 @@ import { safeRandomUUID } from '../../utils/uuid';
 
 export class CommunicationEngine {
   private transport: ITransport | null = null;
+  private lastLocalCacheWriteByUser = new Map<string, number>();
 
   setTransport(transport: ITransport) {
     this.transport = transport;
@@ -164,26 +165,40 @@ export class CommunicationEngine {
       timestamp: Date.now()
     };
 
-    // Update local officer cache profile
-    const cachedUser = await localDb.cachedOfficers.get(userId);
-    if (cachedUser) {
-      await localDb.cachedOfficers.update(userId, {
-        battery,
-        status: status as any,
-        lastHeartbeat: packet.timestamp,
-        location: location ? {
-          latitude: location.lat,
-          longitude: location.lng,
-          heading: location.heading,
-          speed: location.speed,
-          accuracy: location.accuracy,
-          networkQuality,
-          timestamp: packet.timestamp
-        } : null
-      });
+    // Throttle local IndexedDB cache updates to avoid main-thread/disk churn on rapid GPS ticks
+    const lastWrite = this.lastLocalCacheWriteByUser.get(userId) || 0;
+    if (packet.timestamp - lastWrite >= 10_000) {
+      this.lastLocalCacheWriteByUser.set(userId, packet.timestamp);
+      localDb.cachedOfficers.get(userId).then((cachedUser: any) => {
+        if (!cachedUser) return;
+        return localDb.cachedOfficers.update(userId, {
+          battery,
+          status: status as any,
+          lastHeartbeat: packet.timestamp,
+          location: location ? {
+            latitude: location.lat,
+            longitude: location.lng,
+            heading: location.heading,
+            speed: location.speed,
+            accuracy: location.accuracy,
+            networkQuality,
+            timestamp: packet.timestamp
+          } : null
+        });
+      }).catch(() => {});
     }
 
-    // Queue location update at P6
+    // Fast path: send directly over live Socket.IO without churning through IndexedDB outboundQueue
+    if (this.transport && this.transport.isConnected()) {
+      try {
+        await this.transport.send(6, 'gps', packet);
+        return;
+      } catch {
+        // Fall through to offline queue on send failure
+      }
+    }
+
+    // Offline fallback: queue location update at P6
     await clientPriorityEngine.enqueue(
       'gps',
       6,

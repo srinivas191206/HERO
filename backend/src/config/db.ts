@@ -12,9 +12,11 @@ const dbPath = process.env.HERO_DB_PATH
 
 const db = new Database(dbPath);
 
-// Enable foreign keys & WAL mode for safer concurrent reads/writes
+// Enable foreign keys, WAL mode, busy timeout & NORMAL sync for safer, lower-latency concurrent reads/writes
 db.pragma('foreign_keys = ON');
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
+db.pragma('busy_timeout = 5000');
 
 function hasTable(tableName: string): boolean {
   const row = db

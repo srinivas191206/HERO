@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Users
 } from 'lucide-react';
+import { clientCommunicationEngine } from '../../services/communication/CommunicationEngine';
 import { SocketTransportProvider } from '../../services/communication/SocketTransportProvider';
 import { clientEventBus } from '../../services/events/EventBus';
 import { SyncClient } from '../../services/sync/SyncClient';
@@ -179,8 +180,17 @@ export default function PoliceStationWorkspacePage() {
       .catch(() => { });
   }, [authFetch, authUser, stationId, token]);
 
+  const workspaceInFlightRef = useRef(false);
+  const workspaceRefreshQueuedRef = useRef(false);
+  const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const loadStationWorkspace = useCallback(async () => {
     if (!token || !stationId) return;
+    if (workspaceInFlightRef.current) {
+      workspaceRefreshQueuedRef.current = true;
+      return;
+    }
+    workspaceInFlightRef.current = true;
     setLoading(true);
     const refreshOutboxCounts = () => {
       if (!authUser?.id) return;
@@ -299,7 +309,12 @@ export default function PoliceStationWorkspacePage() {
       }
       setNotice({ kind: 'err', text: err?.message || 'Offline/unreachable — displaying latest cached station snapshot.' });
     } finally {
+      workspaceInFlightRef.current = false;
       setLoading(false);
+      if (workspaceRefreshQueuedRef.current) {
+        workspaceRefreshQueuedRef.current = false;
+        void loadStationWorkspace();
+      }
     }
   }, [
     authFetch,
@@ -319,29 +334,58 @@ export default function PoliceStationWorkspacePage() {
     }
   }, [loadStationWorkspace, stationId, token]);
 
-  // Real-time Socket.IO subscription strictly using server-isolated rooms
+  // Real-time Socket.IO subscription: reuse AuthContext transport when present to avoid duplicate connections
   useEffect(() => {
     if (!authUser || !token || !stationId) return;
-    const provider = new SocketTransportProvider(getApiBase());
-    provider.connect(authUser.id, authUser.role, authUser.teamId || null, token);
+    let ownedProvider: SocketTransportProvider | null = null;
+    if (!clientCommunicationEngine.getTransport()) {
+      ownedProvider = new SocketTransportProvider(getApiBase());
+      ownedProvider.connect(authUser.id, authUser.role, authUser.teamId || null, token);
+    }
 
-    const onRealtime = () => {
-      loadStationWorkspace();
+    const scheduleWorkspaceRefresh = () => {
+      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current);
+      realtimeDebounceRef.current = setTimeout(() => {
+        void loadStationWorkspace();
+      }, 750);
     };
+
+    const onTelemetry = (data: any) => {
+      if (!data?.userId) return;
+      const now = data.lastHeartbeat || Date.now();
+      setOfficers(prev =>
+        prev.map(off =>
+          off.id === data.userId
+            ? {
+                ...off,
+                battery: data.battery ?? off.battery,
+                status: data.status ?? off.status,
+                lastHeartbeat: now,
+                lastLat: data.location ? data.location.lat : off.lastLat,
+                lastLng: data.location ? data.location.lng : off.lastLng
+              }
+            : off
+        )
+      );
+    };
+
     const unsubs = [
-      clientEventBus.subscribe('sos:received', onRealtime),
-      clientEventBus.subscribe('incident:updated', onRealtime),
-      clientEventBus.subscribe('assignment:created', onRealtime),
-      clientEventBus.subscribe('assignment:updated', onRealtime),
-      clientEventBus.subscribe('officer:telemetry', onRealtime),
-      clientEventBus.subscribe('message:received', onRealtime),
+      clientEventBus.subscribe('sos:received', () => {
+        void loadStationWorkspace();
+      }),
+      clientEventBus.subscribe('incident:updated', scheduleWorkspaceRefresh),
+      clientEventBus.subscribe('assignment:created', scheduleWorkspaceRefresh),
+      clientEventBus.subscribe('assignment:updated', scheduleWorkspaceRefresh),
+      clientEventBus.subscribe('officer:telemetry', onTelemetry),
+      clientEventBus.subscribe('officer:status_change', scheduleWorkspaceRefresh),
+      clientEventBus.subscribe('message:received', scheduleWorkspaceRefresh),
       clientEventBus.subscribe('network:online', () => {
         setIsOnline(true);
-        void loadStationWorkspace();
+        scheduleWorkspaceRefresh();
       }),
       clientEventBus.subscribe('socket:reconnected', () => {
         setIsOnline(true);
-        void loadStationWorkspace();
+        scheduleWorkspaceRefresh();
       }),
       clientEventBus.subscribe('network:offline', () => {
         setIsOnline(false);
@@ -349,8 +393,14 @@ export default function PoliceStationWorkspacePage() {
     ];
 
     return () => {
+      if (realtimeDebounceRef.current) {
+        clearTimeout(realtimeDebounceRef.current);
+        realtimeDebounceRef.current = null;
+      }
       unsubs.forEach(u => u());
-      provider.disconnect();
+      if (ownedProvider) {
+        ownedProvider.disconnect();
+      }
     };
   }, [authUser, loadStationWorkspace, stationId, token]);
 

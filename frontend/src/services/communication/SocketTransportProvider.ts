@@ -21,6 +21,7 @@ export class SocketTransportProvider implements ITransport {
   private connected = false;
   private hasConnectedOnce = false;
   private serverUrl: string;
+  private lastTelemetryCacheWrite = new Map<string, number>();
 
   constructor(serverUrl?: string) {
     this.serverUrl = serverUrl || getBackendUrl();
@@ -211,11 +212,20 @@ export class SocketTransportProvider implements ITransport {
       clientEventBus.publish('evidence:ack', ack);
     });
 
-    // Listen for telemetry updates (Dispatcher visual tracking)
-    this.socket.on('officer:telemetry', async (data: any) => {
-      const officer = await localDb.cachedOfficers.get(data.userId);
-      if (officer) {
-        await localDb.cachedOfficers.update(data.userId, {
+    // Listen for telemetry updates: publish immediately for low-latency UI, throttle IndexedDB persistence
+    this.socket.on('officer:telemetry', (data: any) => {
+      if (!data?.userId) return;
+      clientEventBus.publish('officer:updated', data.userId);
+      clientEventBus.publish('officer:telemetry', data);
+
+      const now = Date.now();
+      const lastWrite = this.lastTelemetryCacheWrite.get(data.userId) || 0;
+      if (now - lastWrite < 10_000) return;
+      this.lastTelemetryCacheWrite.set(data.userId, now);
+
+      localDb.cachedOfficers.get(data.userId).then((officer: any) => {
+        if (!officer) return;
+        return localDb.cachedOfficers.update(data.userId, {
           battery: data.battery,
           status: data.status,
           lastHeartbeat: data.lastHeartbeat,
@@ -228,9 +238,7 @@ export class SocketTransportProvider implements ITransport {
             timestamp: data.lastHeartbeat
           } : null
         });
-        clientEventBus.publish('officer:updated', data.userId);
-        clientEventBus.publish('officer:telemetry', data);
-      }
+      }).catch(() => {});
     });
 
     // Listen for status changes (Online, Offline, Lost Connection)

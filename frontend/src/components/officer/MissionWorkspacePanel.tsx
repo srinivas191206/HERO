@@ -26,6 +26,7 @@ import {
   User
 } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useI18n } from '../../context/I18nContext';
 import { PendingMissionAction } from '../../services/mission/MissionOfflineQueue';
 import { computeNavigationVector } from '../../utils/offlineMapUtils';
 
@@ -197,6 +198,7 @@ export const MissionWorkspacePanel: React.FC<MissionWorkspacePanelProps> = ({
     locationTimestamp,
     locationError
   } = useApp();
+  const { t } = useI18n();
   const [filterView, setFilterView] = useState<'active' | 'history'>('active');
   const [noteInput, setNoteInput] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -252,10 +254,10 @@ export const MissionWorkspacePanel: React.FC<MissionWorkspacePanelProps> = ({
         <div>
           <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
             <Siren className="w-4 h-4 text-red-600" />
-            Mission Inbox &amp; Execution ({activeMissions.length} Active)
+            {t.officer.missionInboxTitle} ({activeMissions.length} {t.officer.activeLabel})
           </h2>
           <p className="text-[11px] text-slate-500 font-medium">
-            Authoritative dispatch_assignments for {user.name} ({user.badgeNumber})
+            {t.officer.missionInboxSubtitle} {user.name} ({user.badgeNumber})
           </p>
         </div>
 
@@ -274,7 +276,7 @@ export const MissionWorkspacePanel: React.FC<MissionWorkspacePanelProps> = ({
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Active ({activeMissions.length})
+            {t.officer.activeLabel} ({activeMissions.length})
           </button>
           <button
             type="button"
@@ -285,7 +287,7 @@ export const MissionWorkspacePanel: React.FC<MissionWorkspacePanelProps> = ({
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            Closed/Cancelled ({historyMissions.length})
+            {t.officer.closedCancelledLabel} ({historyMissions.length})
           </button>
         </div>
       </div>
@@ -409,8 +411,8 @@ export const MissionWorkspacePanel: React.FC<MissionWorkspacePanelProps> = ({
       {displayedMissions.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-5 text-center text-xs text-slate-500 font-semibold">
           {filterView === 'active'
-            ? 'No active dispatched missions assigned to you or your team.'
-            : 'No completed or cancelled mission history recorded yet.'}
+            ? t.officer.noActiveMissions
+            : t.officer.noHistoryMissions}
         </div>
       ) : (
         <div className="space-y-2 max-h-56 overflow-y-auto pr-1">

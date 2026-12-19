@@ -62,6 +62,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const latestLocationRef = React.useRef<OfficerLocationFix | null>(null);
   const lastLivePushRef = React.useRef<number>(0);
+  const lastPushedCoordsRef = React.useRef<{ lat: number; lng: number } | null>(null);
 
   const setCurrentLocation = React.useCallback((loc: OfficerLocationFix) => {
     const now = loc.timestamp ?? Date.now();
@@ -109,10 +110,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLocationStatus('live');
       setLocationError(null);
 
-      // Push live GPS update immediately (throttled to max 1 update / 2s)
+      // Push live GPS update when meaningfully moved (>= 10m) and throttled to max 1 update / 5s (or keepalive every 15s)
       const pushTs = Date.now();
-      if (user && user.role === 'officer' && pushTs - lastLivePushRef.current >= 2000) {
+      const prevCoords = lastPushedCoordsRef.current;
+      const movedEnough =
+        !prevCoords ||
+        Math.hypot((nextLoc.lat - prevCoords.lat) * 111320, (nextLoc.lng - prevCoords.lng) * 111320 * Math.cos((nextLoc.lat * Math.PI) / 180)) >= 10;
+      const elapsedSincePush = pushTs - lastLivePushRef.current;
+      if (user && user.role === 'officer' && ((movedEnough && elapsedSincePush >= 5000) || elapsedSincePush >= 15000)) {
         lastLivePushRef.current = pushTs;
+        lastPushedCoordsRef.current = { lat: nextLoc.lat, lng: nextLoc.lng };
         clientCommunicationEngine.sendLocation(
           user.id,
           user.battery,
@@ -250,7 +257,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [user]);
 
-  // Live Heartbeat & GPS sender daemon (Every 3s so Command map tracks live movement smoothly)
+  // Live Heartbeat & GPS sender daemon (Every 10s; server timeout is 30s, movement updates fire at up to 1 / 5s)
   useEffect(() => {
     if (!user || user.role !== 'officer') return;
 
@@ -259,6 +266,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const isFreshRealFix = Boolean(loc && loc.isReal !== false);
 
       lastLivePushRef.current = Date.now();
+      if (isFreshRealFix && loc) {
+        lastPushedCoordsRef.current = { lat: loc.lat, lng: loc.lng };
+      }
       clientCommunicationEngine.sendLocation(
         user.id,
         user.battery,
@@ -277,7 +287,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     sendPing();
-    const heartbeatTimer = setInterval(sendPing, 3000);
+    const heartbeatTimer = setInterval(sendPing, 10000);
 
     return () => clearInterval(heartbeatTimer);
   }, [user, isOnline]);

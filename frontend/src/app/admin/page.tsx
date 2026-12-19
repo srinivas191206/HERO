@@ -286,7 +286,6 @@ export default function StateAdminPortal() {
       'assignment:created',
       'assignment:updated',
       'officer:status_changed',
-      'officer:telemetry',
       'city:users_updated',
       'city:settings_updated',
       'network:online',

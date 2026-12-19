@@ -115,20 +115,20 @@ export class SocketManager {
     payload: any,
     scope: { districtId: string; cityId?: string | null; policeStationId?: string | null; teamId?: string | null; includeDistrictGlobal?: boolean }
   ): void {
-    this.io.to('state_admins').emit(eventName, payload);
-    this.io.to(this.districtDispatchersRoom(scope.districtId)).emit(eventName, payload);
+    const rooms: string[] = ['state_admins', this.districtDispatchersRoom(scope.districtId)];
     if (scope.includeDistrictGlobal) {
-      this.io.to(this.districtGlobalRoom(scope.districtId)).emit(eventName, payload);
+      rooms.push(this.districtGlobalRoom(scope.districtId));
     }
     if (scope.cityId) {
-      this.io.to(this.cityRoom(scope.cityId)).emit(eventName, payload);
+      rooms.push(this.cityRoom(scope.cityId));
     }
     if (scope.policeStationId) {
-      this.io.to(this.stationRoom(scope.policeStationId)).emit(eventName, payload);
+      rooms.push(this.stationRoom(scope.policeStationId));
     }
     if (scope.teamId) {
-      this.io.to(this.districtTeamRoom(scope.districtId, scope.teamId)).emit(eventName, payload);
+      rooms.push(this.districtTeamRoom(scope.districtId, scope.teamId));
     }
+    this.io.to(rooms).emit(eventName, payload);
   }
 
   private initHandlers() {
@@ -472,28 +472,36 @@ export class SocketManager {
 
           CloudSyncService.enqueue('message', msg.id, districtId, payload);
 
+          const msgRooms: string[] = [this.districtDispatchersRoom(districtId)];
+          let excludeSender = false;
           if (msg.isBroadcast) {
+            excludeSender = true;
             if (targetCityId && isCityRole(role)) {
-              socket.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+              msgRooms.push(this.cityRoom(targetCityId));
             } else if (role === 'station_commander' && targetStationId) {
-              socket.to(this.stationRoom(targetStationId)).emit('message:receive', payload);
-              if (targetCityId) this.io.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+              msgRooms.push(this.stationRoom(targetStationId));
+              if (targetCityId) msgRooms.push(this.cityRoom(targetCityId));
             } else {
-              socket.to(this.districtGlobalRoom(districtId)).emit('message:receive', payload);
-              if (targetCityId) socket.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+              msgRooms.push(this.districtGlobalRoom(districtId));
+              if (targetCityId) msgRooms.push(this.cityRoom(targetCityId));
             }
           } else if (targetStationId) {
-            this.io.to(this.stationRoom(targetStationId)).emit('message:receive', payload);
-            if (targetCityId) this.io.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+            msgRooms.push(this.stationRoom(targetStationId));
+            if (targetCityId) msgRooms.push(this.cityRoom(targetCityId));
           } else if (targetCityId) {
-            this.io.to(this.cityRoom(targetCityId)).emit('message:receive', payload);
+            msgRooms.push(this.cityRoom(targetCityId));
           } else if (msg.teamId) {
-            socket.to(this.districtTeamRoom(districtId, msg.teamId)).emit('message:receive', payload);
+            excludeSender = true;
+            msgRooms.push(this.districtTeamRoom(districtId, msg.teamId));
           } else if (resolvedRecipientId) {
-            this.io.to(this.userRoom(resolvedRecipientId)).emit('message:receive', payload);
+            msgRooms.push(this.userRoom(resolvedRecipientId));
           }
 
-          this.io.to(this.districtDispatchersRoom(districtId)).emit('message:receive', payload);
+          if (excludeSender) {
+            socket.to(msgRooms).emit('message:receive', payload);
+          } else {
+            this.io.to(msgRooms).emit('message:receive', payload);
+          }
 
           socket.emit('message:ack', { id: msg.id, status: 'delivered', deliveredAt: timestamp, timestamp });
           socket.emit('message:receipt', { id: msg.id, deliveryStatus: 'delivered', deliveredAt: timestamp });
@@ -798,18 +806,20 @@ export class SocketManager {
           policeStationId: targetStation,
           audioData: data.audioData
         };
+        const voiceRooms: string[] = [];
         if (targetStation) {
-          this.io.to(this.stationRoom(targetStation)).emit('voice:stream', voicePayload);
-          if (teamId) this.io.to(this.districtTeamRoom(districtId, teamId)).emit('voice:stream', voicePayload);
-          if (cityId) this.io.to(this.cityRoom(cityId)).emit('voice:stream', voicePayload);
-          this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
+          voiceRooms.push(this.stationRoom(targetStation));
+          if (teamId) voiceRooms.push(this.districtTeamRoom(districtId, teamId));
+          if (cityId) voiceRooms.push(this.cityRoom(cityId));
+          voiceRooms.push(this.districtDispatchersRoom(districtId));
         } else if (cityId && isCityRole(role)) {
-          this.io.to(this.cityRoom(cityId)).emit('voice:stream', voicePayload);
-          this.io.to(this.districtDispatchersRoom(districtId)).emit('voice:stream', voicePayload);
+          voiceRooms.push(this.cityRoom(cityId));
+          voiceRooms.push(this.districtDispatchersRoom(districtId));
         } else {
-          if (teamId) this.io.to(this.districtTeamRoom(districtId, teamId)).emit('voice:stream', voicePayload);
-          this.io.to(this.districtGlobalRoom(districtId)).emit('voice:stream', voicePayload);
+          if (teamId) voiceRooms.push(this.districtTeamRoom(districtId, teamId));
+          voiceRooms.push(this.districtGlobalRoom(districtId));
         }
+        this.io.to(voiceRooms).emit('voice:stream', voicePayload);
       });
 
       // Helper verifying caller & callee share organisational scope before relaying WebRTC signaling
