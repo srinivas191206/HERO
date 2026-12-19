@@ -108,14 +108,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLocationStatus('live');
       setLocationError(null);
 
-      // Push live GPS update when meaningfully moved (>= 10m) and throttled to max 1 update / 5s (or keepalive every 15s)
+      // Push live GPS update when meaningfully moved (>= 10m) and throttled to <= 2.5s (meets R3.1 / NFR.1 3s SLA)
       const pushTs = Date.now();
       const prevCoords = lastPushedCoordsRef.current;
       const movedEnough =
         !prevCoords ||
         Math.hypot((nextLoc.lat - prevCoords.lat) * 111320, (nextLoc.lng - prevCoords.lng) * 111320 * Math.cos((nextLoc.lat * Math.PI) / 180)) >= 10;
       const elapsedSincePush = pushTs - lastLivePushRef.current;
-      if (user && user.role === 'officer' && ((movedEnough && elapsedSincePush >= 5000) || elapsedSincePush >= 15000)) {
+      if (user && user.role === 'officer' && ((movedEnough && elapsedSincePush >= 2500) || elapsedSincePush >= 3000)) {
         lastLivePushRef.current = pushTs;
         lastPushedCoordsRef.current = { lat: nextLoc.lat, lng: nextLoc.lng };
         clientCommunicationEngine.sendLocation(
@@ -285,7 +285,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     sendPing();
-    const heartbeatTimer = setInterval(sendPing, 10000);
+    const heartbeatTimer = setInterval(sendPing, 3000);
 
     return () => clearInterval(heartbeatTimer);
   }, [user, isOnline]);

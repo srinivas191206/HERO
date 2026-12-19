@@ -512,7 +512,7 @@ export default function PoliceStationWorkspacePage() {
       await authFetch('/api/messages', {
         method: 'POST',
         body: JSON.stringify({
-          content,
+          body: content,
           recipientId: recipientId || null,
           isBroadcast: Boolean(isBroadcast),
           policeStationId: stationId

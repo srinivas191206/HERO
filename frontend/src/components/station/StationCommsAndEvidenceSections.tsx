@@ -26,10 +26,14 @@ export interface StationMessageRow {
   senderRole?: string;
   recipientId?: string | null;
   policeStationId?: string | null;
-  content: string;
+  body?: string;
+  content?: string;
   isBroadcast?: boolean;
   timestamp: number;
-  deliveryState?: 'sent' | 'delivered';
+  deliveryStatus?: 'pending' | 'queued' | 'sent' | 'delivered' | 'read';
+  deliveryState?: 'sent' | 'delivered' | 'read';
+  deliveredAt?: number | null;
+  readAt?: number | null;
 }
 
 interface CommsProps {
@@ -85,23 +89,34 @@ export const StationCommsSection: React.FC<CommsProps> = ({
               No station messages in this shift window yet.
             </div>
           ) : (
-            messages.map(m => (
-              <div
-                key={m.id}
-                className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs space-y-1"
-              >
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-800">
-                    {m.senderName || m.senderId} ({m.senderRole || 'station'})
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <CheckCheck className="w-3 h-3 text-emerald-600" />
-                    {m.deliveryState === 'sent' ? 'Sent' : 'Delivered'} · {formatTimeAgo(m.timestamp)}
-                  </span>
+            messages.map(m => {
+              const effectiveStatus = m.deliveryStatus || m.deliveryState || 'delivered';
+              const isRead = effectiveStatus === 'read' || Boolean(m.readAt);
+              const isPending = effectiveStatus === 'pending' || effectiveStatus === 'queued' || effectiveStatus === 'sent';
+              const statusLabel = isRead ? 'Read' : isPending ? 'Pending' : 'Delivered';
+              const text = m.body ?? m.content ?? '';
+              return (
+                <div
+                  key={m.id}
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="font-semibold text-slate-800">
+                      {m.senderName || m.senderId} ({m.senderRole || 'station'})
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <CheckCheck
+                        className={`w-3 h-3 ${
+                          isRead ? 'text-emerald-600' : isPending ? 'text-slate-400' : 'text-sky-600'
+                        }`}
+                      />
+                      {statusLabel} · {formatTimeAgo(m.timestamp)}
+                    </span>
+                  </div>
+                  <div className="text-slate-900">{text}</div>
                 </div>
-                <div className="text-slate-900">{m.content}</div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

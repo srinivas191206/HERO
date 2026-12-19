@@ -321,12 +321,15 @@ export const StationAdminSection: React.FC<AdminProps> = ({
         </div>
       </div>
 
-      {/* Station Immutable Audit Logs */}
+      {/* Station Shift Log & Immutable Audit Logs */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs p-4 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-          <ScrollText className="w-4 h-4 text-[#0E5AD6]" />
-          Station Immutable Audit Trail ({auditLogs.length})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <ScrollText className="w-4 h-4 text-[#0E5AD6]" />
+            Shift Log &amp; Immutable Audit Trail ({auditLogs.length})
+          </h3>
+          <span className="text-[11px] text-slate-500">All assignments &amp; status changes timestamped</span>
+        </div>
         {auditLogs.length === 0 ? (
           <div className="text-xs text-slate-500">No station audit entries recorded yet.</div>
         ) : (

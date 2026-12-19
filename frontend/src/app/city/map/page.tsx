@@ -293,12 +293,12 @@ export default function CityMapPage() {
       }, 600);
     };
 
-    // Throttle high-frequency officer:telemetry refreshes so continuous GPS pings don't starve the API
+    // Throttle high-frequency officer:telemetry refreshes to 2.5s (stays within 3s SLA without starving API)
     let lastTelemetryRefresh = 0;
     let telemetryTimer: number | null = null;
     const scheduleTelemetryRefresh = () => {
       const elapsed = Date.now() - lastTelemetryRefresh;
-      if (elapsed >= 5000) {
+      if (elapsed >= 2500) {
         lastTelemetryRefresh = Date.now();
         void loadMapData(true);
       } else if (telemetryTimer === null) {
@@ -306,7 +306,7 @@ export default function CityMapPage() {
           telemetryTimer = null;
           lastTelemetryRefresh = Date.now();
           void loadMapData(true);
-        }, 5000 - elapsed);
+        }, 2500 - elapsed);
       }
     };
 

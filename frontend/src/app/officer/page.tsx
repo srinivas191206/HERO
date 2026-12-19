@@ -582,6 +582,13 @@ export default function OfficerDashboard() {
         if (prev.some(m => m.id === msg.id)) return prev;
         return [...prev, msg];
       });
+      // Automatically confirm per-device delivery ACK for broadcasts (R3.2)
+      if (msg?.id && msg.isBroadcast && token && msg.senderId !== user?.id) {
+        fetch(`${getBackendUrl()}/api/messages/${encodeURIComponent(msg.id)}/ack`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => {});
+      }
     });
 
     const unsubAck = clientEventBus.subscribe('message:synced', () => {

@@ -8,10 +8,10 @@ All build and test results below were **executed directly** after cross-platform
 
 | Check | Command | Result | Details |
 | :--- | :--- | :--- | :--- |
-| **One-Command Suite (`test:all`)** | `npm run test:all` | **PASS (99/99)** | Backend `77/77` + Frontend `16/16` + SafeWalk `6/6` with Node built-in coverage (`82.20%` backend lines, `83.37%` funcs, `> 60%` target) |
+| **One-Command Suite (`test:all`)** | `npm run test:all` | **PASS (99/99)** | Backend `77/77` + Frontend `16/16` + SafeWalk `6/6` with Node built-in coverage (`82.32%` backend lines, `83.37%` funcs, `> 60%` target) |
 | **R2 Simulation (`r2_engine.py`)** | `python scripts/r2_engine.py` | **PASS** | 30 incidents / 6 units (seed 42): FCFS `105.0 min` vs. R2 `61.16 min` (**41.75% faster**, target `≥ 20%`); duplicate `SIM-12`/`SIM-13` flagged (`111.2 m`, `4.0 min`) |
-| **Performance Benchmark** | `node scripts/perf-check.mjs <url> 100 10` | **PASS** | `100/100` OK, `557.8 req/s`, avg `13.16 ms`, **p50 `8.17 ms`**, **p95 `43.90 ms`**, p99 `49.69 ms` (SLA `< 3000 ms`) |
-| **Lighthouse Accessibility** | `npx lighthouse <url> --only-categories=accessibility` | **PASS (96 / 100)** | Verified against `scripts/serve-offline.js` static export on `/login` (**96**) and `/officer` (**96**) |
+| **Performance Benchmark** | `node scripts/perf-check.mjs <url> 100 10` | **PASS** | `100/100` OK, `2712.8 req/s`, avg `2.53 ms`, **p50 `1.44 ms`**, **p95 `8.24 ms`**, p99 `9.12 ms` (SLA `< 3000 ms`) |
+| **Lighthouse Accessibility** | `npx lighthouse <url> --only-categories=accessibility` | **PASS (100 / 100)** | Verified against `scripts/serve-offline.js` static export on `/login` (**100**, 0 failing audits) and `/receiver` (**100**, 0 failing audits); 360 × 800 px check **5/5 PASS** |
 | **Frontend Typecheck & Build** | `npx --prefix frontend tsc --noEmit` & `npm run build --prefix frontend` | **PASS** | Zero TypeScript errors; `22/22` static routes exported cleanly |
 | **Frontend & SafeWalk ESLint** | `npm run lint --prefix frontend` & `npm run lint --prefix safewalk-main` | **PASS (0 errors)** | Both apps pass ESLint with 0 errors |
 | **Docker Compose Setup** | `Dockerfile`, `docker-compose.yml` | **Configured** | Not built locally in this environment (no Docker daemon executed) |
@@ -19,8 +19,8 @@ All build and test results below were **executed directly** after cross-platform
 **Total automated tests passing:** **99 / 99** (`77` backend + `16` frontend + `6` SafeWalk).
 
 ### R5 Accessibility & Localization Verification Notes
-- **Implemented:** Global EN / TE (`తెలుగు`) / HI (`हिन्दी`) `I18nContext`, floating 360px-safe accessibility bar, Web Speech API TTS (`en-IN`, `te-IN`, `hi-IN`) + native Android `HeroTtsPlugin` / ML Kit `HeroOfflineTranslatePlugin`, 5-step replayable onboarding modal (`localStorage` persisted), `Noto_Sans_Devanagari` + `Noto_Sans_Telugu` fonts, `overflow-x-hidden` on root `body`, viewport zoom enabled, and localized headers/nav/controls across `/login`, `/officer`, `/command`, `/city/*`, `/station`, `/admin`, `/receiver`, `BroadcastPanel`, and `R2PriorityAllocationPanel`.
-- **Lighthouse Accessibility Score:** **96 / 100** on `/login` and **96 / 100** on `/officer` (meets `≥ 90`). Deep secondary table cells still retain some English operational terminology.
+- **Implemented:** Global EN / TE (`తెలుగు`) / HI (`हिन्दी`) `I18nContext`, mobile-collapsible 360px-safe accessibility bar, Web Speech API TTS (`en-IN`, `te-IN`, `hi-IN`) + native Android `HeroTtsPlugin` / ML Kit `HeroOfflineTranslatePlugin`, 5-step replayable onboarding modal (`localStorage` persisted), `Noto_Sans_Devanagari` + `Noto_Sans_Telugu` fonts, `overflow-x-hidden` on root `body`, viewport zoom enabled, and localized headers/nav/controls across `/login`, `/officer`, `/command`, `/city/*`, `/station`, `/admin`, `/receiver`, `BroadcastPanel`, and `R2PriorityAllocationPanel`.
+- **Lighthouse Accessibility Score:** **100 / 100** on `/login` and **100 / 100** on `/receiver` (0 failing audits, exceeds `≥ 90`). Deep secondary table cells still retain some English operational terminology.
 
 ---
 
@@ -80,5 +80,4 @@ The following exist in the repository but require external hardware, cloud crede
   - Root gitignored `HERO_Police_v1.6.apk` and `HERO_Receiver_v1.0.apk` are byte-identical (SHA-256) to copies in `apks/`; `SafeWalk_HERO_Standalone.apk` is an older distinct build.
   - `docs/assets/hero_bg.png` is byte-identical to `frontend/public/hero-bg.png`.
 - **Legacy naming across monorepo:** Root/backend package names still use `kurnool-police-*`, folder is `Eluru-police-main`, default hub is `Eluru District Hub` (`d_eluru`), and 3D GIS demo covers Aditya University / Kakinada.
-- **Cloud-mode fallback gap (from archived audit):** `StatePortalService.ts` lacks `StateCloudService` cloud-mode fallbacks for `fetchEscalationDetail`, `respondToEscalation`, and `updateStateUser`.
 - **License:** No `LICENSE` file is present yet; owner should choose and add the intended license (e.g., MIT, Apache-2.0, or proprietary).

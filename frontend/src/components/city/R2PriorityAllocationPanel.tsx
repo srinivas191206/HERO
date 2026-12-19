@@ -287,13 +287,53 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
           </div>
 
           {triageData.duplicateCandidates.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900 space-y-0.5">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900 space-y-1.5">
               <div className="font-bold">Live Duplicate Candidates (≤ 200 m &amp; ≤ 10 min):</div>
               {triageData.duplicateCandidates.map((d) => (
-                <div key={`${d.incidentAId}-${d.incidentBId}`} className="font-mono">
-                  {d.incidentARef || d.incidentAId} ↔ {d.incidentBRef || d.incidentBId} ({d.distanceMeters} m, {d.timeDiffMinutes.toFixed(1)} min)
+                <div key={`${d.incidentAId}-${d.incidentBId}`} className="flex flex-wrap items-center justify-between gap-2 bg-white/70 border border-amber-200 rounded px-2 py-1">
+                  <span className="font-mono">
+                    {d.incidentARef || d.incidentAId} ↔ {d.incidentBRef || d.incidentBId} ({d.distanceMeters} m, {d.timeDiffMinutes.toFixed(1)} min)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={`/city/incidents/${encodeURIComponent(d.incidentAId)}`}
+                      className="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-950 font-semibold border border-amber-300"
+                    >
+                      Review / Merge
+                    </a>
+                  </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {triageData.proposedAssignments.length > 0 && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 overflow-x-auto">
+              <div className="px-2.5 py-1.5 text-[11px] font-bold text-emerald-950 border-b border-emerald-200">
+                Recommended Unit Assignments (Optimal by Priority &amp; Travel Time)
+              </div>
+              <table className="w-full text-[11px] text-left">
+                <thead className="text-[10px] uppercase text-emerald-900 bg-emerald-50">
+                  <tr>
+                    <th className="px-2.5 py-1">Incident</th>
+                    <th className="px-2.5 py-1">Unit (Class)</th>
+                    <th className="px-2.5 py-1">Distance</th>
+                    <th className="px-2.5 py-1">Travel ETA</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-emerald-100 bg-white/80">
+                  {triageData.proposedAssignments.slice(0, 8).map((a) => (
+                    <tr key={`${a.incidentId}-${a.unitId}`}>
+                      <td className="px-2.5 py-1 font-mono font-semibold text-slate-900">{a.incidentRef || a.incidentId}</td>
+                      <td className="px-2.5 py-1 font-semibold text-emerald-900">
+                        {a.unitName || a.unitId} <span className="text-[10px] font-normal text-slate-500">({a.unitType})</span>
+                      </td>
+                      <td className="px-2.5 py-1 text-slate-800">{Math.round(a.distanceMeters)} m</td>
+                      <td className="px-2.5 py-1 text-slate-700">{a.travelTimeMinutes.toFixed(1)} min</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 

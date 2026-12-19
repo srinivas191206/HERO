@@ -7844,6 +7844,73 @@ router.get(
   }
 );
 
+// GET /api/station/reports/after-action.pdf — Downloadable After-Action Report PDF for Station Portal (R3.4)
+router.get(
+  '/station/reports/after-action.pdf',
+  authenticateJWT,
+  requireRole('station_commander', 'city_commander', 'city_dispatcher', 'dispatcher', 'state_admin'),
+  (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+    try {
+      const scope = resolveRequestScope(req);
+      const requestedStation =
+        req.user.role === 'station_commander'
+          ? req.user.policeStationId || null
+          : typeof req.query.policeStationId === 'string' && req.query.policeStationId.trim()
+            ? req.query.policeStationId.trim()
+            : scope.policeStationId || null;
+
+      if (!requestedStation) {
+        return res.status(400).json({ error: 'policeStationId is required for station after-action report.' });
+      }
+      const stationRow = db
+        .prepare('SELECT id, name, district_id as districtId, city_id as cityId FROM police_stations WHERE id = ?')
+        .get(requestedStation) as { id: string; name: string; districtId: string; cityId?: string | null } | undefined;
+      if (!stationRow) {
+        return res.status(404).json({ error: 'Police station not found.' });
+      }
+      if (req.user.role !== 'state_admin' && stationRow.districtId !== scope.districtId) {
+        return res.status(403).json({ error: 'Forbidden: Station belongs to another district.' });
+      }
+      if (req.user.role === 'station_commander' && stationRow.id !== req.user.policeStationId) {
+        return res.status(403).json({ error: 'Forbidden: Cross-station report denied.' });
+      }
+
+      const fromTs = req.query.fromTs ? Number(req.query.fromTs) : undefined;
+      const toTs = req.query.toTs ? Number(req.query.toTs) : undefined;
+      const scopeTitle = `Station: ${stationRow.name}`;
+
+      const { buffer, incidentCount } = AfterActionPdfService.generateAfterActionPdf({
+        scopeTitle,
+        districtId: stationRow.districtId,
+        cityId: stationRow.cityId || null,
+        policeStationId: stationRow.id,
+        fromTs,
+        toTs,
+        generatedByName: req.user.name,
+        generatedByRole: req.user.role
+      });
+
+      AuditService.log(
+        req.user.id,
+        `Exported After-Action Report PDF (${scopeTitle}, incidents=${incidentCount})`,
+        req.ip || null,
+        stationRow.districtId,
+        { category: 'export', targetId: stationRow.id }
+      );
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="hero-after-action-station-${stationRow.id}-${Date.now()}.pdf"`
+      );
+      return res.status(200).send(buffer);
+    } catch (error) {
+      return handleApiError(res, error, 'Failed to generate station after-action PDF report.');
+    }
+  }
+);
+
 // GET /api/r2/triage — Read-only R2 priority ranking, duplicate flagging (<= 200 m & 10 min), and optimal unit pairing
 router.get(
   '/r2/triage',
