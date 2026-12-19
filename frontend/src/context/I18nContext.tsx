@@ -74,6 +74,120 @@ export interface OfficerTranslations {
   statuses: Record<string, string>;
 }
 
+export interface PortalTranslations {
+  city: {
+    operationsTitle: string;
+    navigationTitle: string;
+    signOut: string;
+    signingOut: string;
+    liveLinkActive: string;
+    cloudSession: string;
+    offlineSim: string;
+    reconnecting: string;
+    nav: {
+      dashboard: string;
+      sos: string;
+      incidents: string;
+      dispatch: string;
+      escalations: string;
+      history: string;
+      analytics: string;
+      map: string;
+      settings: string;
+    };
+  };
+  command: {
+    headerTitle: string;
+    workspacesTitle: string;
+    activeDistrict: string;
+    link: string;
+    connected: string;
+    offline: string;
+    queued: string;
+    syncToState: string;
+    goOffline: string;
+    restoreLink: string;
+    nav: {
+      dashboard: string;
+      operations: string;
+      jurisdictions: string;
+      coordination: string;
+      escalations: string;
+      resources: string;
+      map: string;
+      analytics: string;
+      admin: string;
+      comms: string;
+    };
+  };
+  station: {
+    workspaceBadge: string;
+    executionTitle: string;
+    sync: string;
+    exit: string;
+    nav: {
+      dashboard: string;
+      incidents: string;
+      assignments: string;
+      personnel: string;
+      comms: string;
+      evidence: string;
+      history: string;
+      admin: string;
+    };
+  };
+  admin: {
+    headerTitle: string;
+    stateHqBadge: string;
+    sidebarTitle: string;
+    disasterTitle: string;
+    linkActive: string;
+    linkOffline: string;
+    linkDegraded: string;
+    nav: {
+      overview: string;
+      districts: string;
+      escalations: string;
+      map: string;
+      governance: string;
+    };
+  };
+  receiver: {
+    headerTitle: string;
+    headerSubtitle: string;
+    autoForwardOn: string;
+    autoForwardPaused: string;
+    activeAlerts: string;
+    forwardedToday: string;
+    systemOnline: string;
+    liveSosAlerts: string;
+    filters: { active: string; forwarded: string; failed: string; all: string };
+    nav: { home: string; alerts: string; analytics: string; settings: string };
+  };
+  broadcast: {
+    title: string;
+    placeholder: string;
+    sendBtn: string;
+    sendingBtn: string;
+    refreshBtn: string;
+    recentTitle: string;
+    noBroadcasts: string;
+    matrixTitle: string;
+    listenBtn: string;
+  };
+  r2: {
+    title: string;
+    runSimBtn: string;
+    runningSimBtn: string;
+    evalQueueBtn: string;
+    analyzingBtn: string;
+    fcfsLabel: string;
+    r2Label: string;
+    reductionLabel: string;
+    duplicatesLabel: string;
+  };
+}
+
 export interface TranslationBundle {
   langLabel: string;
   ttsLocale: string;
@@ -98,6 +212,7 @@ export interface TranslationBundle {
     online: string;
   };
   officer: OfficerTranslations;
+  portals: PortalTranslations;
 }
 
 export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
@@ -221,6 +336,119 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
         completed: 'Completed',
         offline: 'Offline'
       }
+    },
+    portals: {
+      city: {
+        operationsTitle: 'HERO Operations',
+        navigationTitle: 'City Command Navigation',
+        signOut: 'Sign Out',
+        signingOut: 'Signing Out',
+        liveLinkActive: 'Live Link Active',
+        cloudSession: 'Cloud Session (Socket Inactive)',
+        offlineSim: 'Offline Simulation',
+        reconnecting: 'Socket Reconnecting',
+        nav: {
+          dashboard: 'Dashboard',
+          sos: 'Live SOS Monitoring',
+          incidents: 'Incident Workspace',
+          dispatch: 'Resource & Dispatch',
+          escalations: 'Escalation Management',
+          history: 'Incident History',
+          analytics: 'Operational Analytics',
+          map: 'Live City Map',
+          settings: 'Settings & Administration'
+        }
+      },
+      command: {
+        headerTitle: 'DISTRICT COMMAND',
+        workspacesTitle: 'DISTRICT COMMAND WORKSPACES',
+        activeDistrict: 'ACTIVE DISTRICT',
+        link: 'LINK',
+        connected: 'CONNECTED',
+        offline: 'OFFLINE',
+        queued: 'QUEUED',
+        syncToState: 'SYNC TO STATE',
+        goOffline: 'GO OFFLINE',
+        restoreLink: 'RESTORE LINK',
+        nav: {
+          dashboard: 'A. District Dashboard',
+          operations: 'B. Live Operations',
+          jurisdictions: 'C. Cities & Jurisdictions',
+          coordination: 'D. Incident Coordination',
+          escalations: 'E. Escalations',
+          resources: 'F. District Resources',
+          map: 'G. District Map & 3D GIS',
+          analytics: 'H. History & Analytics',
+          admin: 'I. Administration',
+          comms: 'Mesh Comms & Evidence'
+        }
+      },
+      station: {
+        workspaceBadge: 'STATION WORKSPACE',
+        executionTitle: 'Station Field Execution',
+        sync: 'Sync',
+        exit: 'Exit',
+        nav: {
+          dashboard: 'A. Dashboard',
+          incidents: 'B. Live Incidents',
+          assignments: 'C. Assignments',
+          personnel: 'D. Officers & Teams',
+          comms: 'E. Comms & Map',
+          evidence: 'F. Evidence & Reports',
+          history: 'G. History',
+          admin: 'H. Administration'
+        }
+      },
+      admin: {
+        headerTitle: 'HERO STATE OVERSIGHT & GOVERNANCE PORTAL',
+        stateHqBadge: 'STATE HQ',
+        sidebarTitle: 'STATE OVERSIGHT & COMMAND',
+        disasterTitle: 'DISASTER INTELLIGENCE',
+        linkActive: 'STATE LINK ACTIVE',
+        linkOffline: 'STATE LINK OFFLINE',
+        linkDegraded: 'SYNCING / DEGRADED',
+        nav: {
+          overview: 'State Dashboard',
+          districts: 'District Command & Intelligence',
+          escalations: 'State Escalations',
+          map: 'Statewide Map (2D)',
+          governance: 'Resources & Governance'
+        }
+      },
+      receiver: {
+        headerTitle: 'HERO SOS Monitor',
+        headerSubtitle: 'Automatic SOS Capture & Forwarding',
+        autoForwardOn: 'Auto Forwarding: ON',
+        autoForwardPaused: 'Auto Forwarding: PAUSED',
+        activeAlerts: 'Active Alerts',
+        forwardedToday: 'Forwarded Today',
+        systemOnline: 'System Online',
+        liveSosAlerts: 'Live SOS Alerts',
+        filters: { active: 'Active', forwarded: 'Forwarded', failed: 'Failed', all: 'All' },
+        nav: { home: 'Home', alerts: 'Alerts', analytics: 'Analytics', settings: 'Settings' }
+      },
+      broadcast: {
+        title: 'Command Broadcast & Per-Device Delivery Status',
+        placeholder: 'Type emergency broadcast alert for all field devices...',
+        sendBtn: 'Broadcast Alert',
+        sendingBtn: 'Broadcasting...',
+        refreshBtn: 'Refresh Status',
+        recentTitle: 'Recent Broadcasts',
+        noBroadcasts: 'No broadcasts sent yet.',
+        matrixTitle: 'Per-Device / Officer Delivery Status',
+        listenBtn: 'Speak Alert'
+      },
+      r2: {
+        title: 'R2 Priority Scoring, Travel-Time Allocation & Simulation',
+        runSimBtn: 'Run 30-Incident Simulation',
+        runningSimBtn: 'Running 30-Incident Sim...',
+        evalQueueBtn: 'Evaluate Live Queue',
+        analyzingBtn: 'Analyzing...',
+        fcfsLabel: 'FCFS Baseline',
+        r2Label: 'R2 Optimal Allocation',
+        reductionLabel: 'Response Time Reduction',
+        duplicatesLabel: 'Flagged Duplicate Candidates (≤ 200 m & ≤ 10 min)'
+      }
     }
   },
   te: {
@@ -343,6 +571,119 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
         completed: 'పూర్తయింది',
         offline: 'ఆఫ్‌లైన్'
       }
+    },
+    portals: {
+      city: {
+        operationsTitle: 'హీరో ఆపరేషన్స్',
+        navigationTitle: 'నగర కమాండ్ నావిగేషన్',
+        signOut: 'సైన్ అవుట్',
+        signingOut: 'సైన్ అవుట్ అవుతోంది',
+        liveLinkActive: 'లైవ్ లింక్ సక్రియం',
+        cloudSession: 'క్లౌడ్ సెషన్',
+        offlineSim: 'ఆఫ్‌లైన్ మోడ్',
+        reconnecting: 'తిరిగి కనెక్ట్ అవుతోంది',
+        nav: {
+          dashboard: 'డ్యాష్‌బోర్డ్',
+          sos: 'లైవ్ SOS పర్యవేక్షణ',
+          incidents: 'సంఘటన వర్క్‌స్పేస్',
+          dispatch: 'వనరులు & డిస్పాచ్',
+          escalations: 'ఎస్కలేషన్ నిర్వహణ',
+          history: 'సంఘటన చరిత్ర',
+          analytics: 'కార్యకలాప విశ్లేషణ',
+          map: 'లైవ్ సిటీ మ్యాప్',
+          settings: 'సెట్టింగ్స్ & పరిపాలన'
+        }
+      },
+      command: {
+        headerTitle: 'జిల్లా కమాండ్',
+        workspacesTitle: 'జిల్లా కమాండ్ విభాగాలు',
+        activeDistrict: 'సక్రియ జిల్లా',
+        link: 'లింక్',
+        connected: 'కనెక్ట్ అయింది',
+        offline: 'ఆఫ్‌లైన్',
+        queued: 'క్యూలో ఉన్నవి',
+        syncToState: 'రాష్ట్రానికి సింక్',
+        goOffline: 'ఆఫ్‌లైన్ పరీక్ష',
+        restoreLink: 'లింక్ పునరుద్ధరించు',
+        nav: {
+          dashboard: 'A. జిల్లా డ్యాష్‌బోర్డ్',
+          operations: 'B. లైవ్ ఆపరేషన్స్',
+          jurisdictions: 'C. నగరాలు & పరిధులు',
+          coordination: 'D. సంఘటన సమన్వయం',
+          escalations: 'E. ఎస్కలేషన్లు',
+          resources: 'F. జిల్లా వనరులు',
+          map: 'G. జిల్లా మ్యాప్ & 3D GIS',
+          analytics: 'H. చరిత్ర & విశ్లేషణ',
+          admin: 'I. పరిపాలన',
+          comms: 'మెష్ కమ్యూనికేషన్'
+        }
+      },
+      station: {
+        workspaceBadge: 'పోలీస్ స్టేషన్',
+        executionTitle: 'స్టేషన్ ఫీల్డ్ అమలు',
+        sync: 'సింక్',
+        exit: 'నిష్క్రమించు',
+        nav: {
+          dashboard: 'A. డ్యాష్‌బోర్డ్',
+          incidents: 'B. లైవ్ సంఘటనలు',
+          assignments: 'C. అసైన్‌మెంట్లు',
+          personnel: 'D. అధికారులు & బృందాలు',
+          comms: 'E. కమ్యూనికేషన్ & మ్యాప్',
+          evidence: 'F. ఆధారాలు & నివేదికలు',
+          history: 'G. చరిత్ర',
+          admin: 'H. పరిపాలన'
+        }
+      },
+      admin: {
+        headerTitle: 'హీరో రాష్ట్ర పర్యవేక్షణ & పరిపాలనా పోర్టల్',
+        stateHqBadge: 'రాష్ట్ర ప్రధాన కార్యాలయం',
+        sidebarTitle: 'రాష్ట్ర పర్యవేక్షణ & కమాండ్',
+        disasterTitle: 'విపత్తు మేధస్సు',
+        linkActive: 'రాష్ట్ర లింక్ సక్రియం',
+        linkOffline: 'రాష్ట్ర లింక్ ఆఫ్‌లైన్',
+        linkDegraded: 'సింకింగ్ / ఆలస్యం',
+        nav: {
+          overview: 'రాష్ట్ర డ్యాష్‌బోర్డ్',
+          districts: 'జిల్లా కమాండ్ & విశ్లేషణ',
+          escalations: 'రాష్ట్ర ఎస్కలేషన్లు',
+          map: 'రాష్ట్ర మ్యాప్ (2D)',
+          governance: 'వనరులు & పరిపాలన'
+        }
+      },
+      receiver: {
+        headerTitle: 'హీరో SOS మానిటర్',
+        headerSubtitle: 'స్వయంచాలక SOS స్వీకరణ & ఫార్వార్డింగ్',
+        autoForwardOn: 'ఆటో ఫార్వార్డింగ్: ఆన్',
+        autoForwardPaused: 'ఆటో ఫార్వార్డింగ్: ఆగింది',
+        activeAlerts: 'సక్రియ హెచ్చరికలు',
+        forwardedToday: 'నేడు పంపినవి',
+        systemOnline: 'సిస్టమ్ ఆన్‌లైన్',
+        liveSosAlerts: 'లైవ్ SOS హెచ్చరికలు',
+        filters: { active: 'సక్రియ', forwarded: 'పంపినవి', failed: 'విఫలం', all: 'అన్నీ' },
+        nav: { home: 'హోమ్', alerts: 'హెచ్చరికలు', analytics: 'విశ్లేషణ', settings: 'సెట్టింగ్స్' }
+      },
+      broadcast: {
+        title: 'కమాండ్ బ్రాడ్‌కాస్ట్ & పరికరాల డెలివరీ స్థితి',
+        placeholder: 'అన్ని ఫీల్డ్ పరికరాలకు అత్యవసర హెచ్చరికను టైప్ చేయండి...',
+        sendBtn: 'హెచ్చరిక పంపు',
+        sendingBtn: 'పంపుతోంది...',
+        refreshBtn: 'స్థితి రిఫ్రెష్',
+        recentTitle: 'ఇటీవలి బ్రాడ్‌కాస్ట్‌లు',
+        noBroadcasts: 'ఇంకా బ్రాడ్‌కాస్ట్‌లు పంపలేదు.',
+        matrixTitle: 'ప్రతి పరికరం / అధికారి డెలివరీ స్థితి',
+        listenBtn: 'హెచ్చరిక వినండి'
+      },
+      r2: {
+        title: 'R2 ప్రాధాన్యత స్కోరింగ్, ప్రయాణ సమయ కేటాయింపు & అనుకరణ',
+        runSimBtn: '30-సంఘటనల అనుకరణ నడుపు',
+        runningSimBtn: 'అనుకరణ నడుస్తోంది...',
+        evalQueueBtn: 'లైవ్ క్యూను అంచనా వేయి',
+        analyzingBtn: 'విశ్లేషిస్తోంది...',
+        fcfsLabel: 'FCFS ప్రాథమిక సమయం',
+        r2Label: 'R2 ఉత్తమ కేటాయింపు',
+        reductionLabel: 'ప్రతిస్పందన సమయ తగ్గింపు',
+        duplicatesLabel: 'గుర్తించిన నకిలీ సంఘటనలు (≤ 200 మీ & ≤ 10 నిమి)'
+      }
     }
   },
   hi: {
@@ -464,6 +805,119 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
         on_scene: 'मौके पर',
         completed: 'पूर्ण',
         offline: 'ऑफ़लाइन'
+      }
+    },
+    portals: {
+      city: {
+        operationsTitle: 'हीरो ऑपरेशंस',
+        navigationTitle: 'सिटी कमांड नेविगेशन',
+        signOut: 'लॉग आउट',
+        signingOut: 'लॉग आउट हो रहा है',
+        liveLinkActive: 'लाइव लिंक सक्रिय',
+        cloudSession: 'क्लाउड सत्र',
+        offlineSim: 'ऑफ़लाइन मोड',
+        reconnecting: 'पुनः जुड़ रहा है',
+        nav: {
+          dashboard: 'डैशबोर्ड',
+          sos: 'लाइव SOS निगरानी',
+          incidents: 'घटना कार्यक्षेत्र',
+          dispatch: 'संसाधन व डिस्पैच',
+          escalations: 'एस्कलेशन प्रबंधन',
+          history: 'घटना इतिहास',
+          analytics: 'संचालन विश्लेषण',
+          map: 'लाइव सिटी मैप',
+          settings: 'सेटिंग्स व प्रशासन'
+        }
+      },
+      command: {
+        headerTitle: 'जिला कमांड',
+        workspacesTitle: 'जिला कमांड कार्यक्षेत्र',
+        activeDistrict: 'सक्रिय जिला',
+        link: 'लिंक',
+        connected: 'जुड़ा हुआ',
+        offline: 'ऑफ़लाइन',
+        queued: 'कतार में',
+        syncToState: 'राज्य को सिंक करें',
+        goOffline: 'ऑफ़लाइन जाएं',
+        restoreLink: 'लिंक बहाल करें',
+        nav: {
+          dashboard: 'A. जिला डैशबोर्ड',
+          operations: 'B. लाइव संचालन',
+          jurisdictions: 'C. शहर व क्षेत्राधिकार',
+          coordination: 'D. घटना समन्वय',
+          escalations: 'E. एस्कलेशन',
+          resources: 'F. जिला संसाधन',
+          map: 'G. जिला मैप व 3D GIS',
+          analytics: 'H. इतिहास व विश्लेषण',
+          admin: 'I. प्रशासन',
+          comms: 'मेश संचार व साक्ष्य'
+        }
+      },
+      station: {
+        workspaceBadge: 'थाना कार्यक्षेत्र',
+        executionTitle: 'थाना फ़ील्ड निष्पादन',
+        sync: 'सिंक',
+        exit: 'बाहर निकलें',
+        nav: {
+          dashboard: 'A. डैशबोर्ड',
+          incidents: 'B. लाइव घटनाएं',
+          assignments: 'C. असाइनमेंट',
+          personnel: 'D. अधिकारी व टीम',
+          comms: 'E. संचार व मैप',
+          evidence: 'F. साक्ष्य व रिपोर्ट',
+          history: 'G. इतिहास',
+          admin: 'H. प्रशासन'
+        }
+      },
+      admin: {
+        headerTitle: 'हीरो राज्य निगरानी एवं प्रशासन पोर्टल',
+        stateHqBadge: 'राज्य मुख्यालय',
+        sidebarTitle: 'राज्य निगरानी व कमांड',
+        disasterTitle: 'आपदा इंटेलिजेंस',
+        linkActive: 'राज्य लिंक सक्रिय',
+        linkOffline: 'राज्य लिंक ऑफ़लाइन',
+        linkDegraded: 'सिंकिंग / धीमा',
+        nav: {
+          overview: 'राज्य डैशबोर्ड',
+          districts: 'जिला कमांड व इंटेलिजेंस',
+          escalations: 'राज्य एस्कलेशन',
+          map: 'राज्यव्यापी मैप (2D)',
+          governance: 'संसाधन व प्रशासन'
+        }
+      },
+      receiver: {
+        headerTitle: 'हीरो SOS मॉनिटर',
+        headerSubtitle: 'स्वचालित SOS कैप्चर व फ़ॉरवर्डिंग',
+        autoForwardOn: 'ऑटो फ़ॉरवर्डिंग: चालू',
+        autoForwardPaused: 'ऑटो फ़ॉरवर्डिंग: रुकी हुई',
+        activeAlerts: 'सक्रिय अलर्ट',
+        forwardedToday: 'आज भेजे गए',
+        systemOnline: 'सिस्टम ऑनलाइन',
+        liveSosAlerts: 'लाइव SOS अलर्ट',
+        filters: { active: 'सक्रिय', forwarded: 'भेजे गए', failed: 'विफल', all: 'सभी' },
+        nav: { home: 'होम', alerts: 'अलर्ट', analytics: 'विश्लेषण', settings: 'सेटिंग्स' }
+      },
+      broadcast: {
+        title: 'कमांड ब्रॉडकास्ट व प्रति-डिवाइस डिलीवरी स्थिति',
+        placeholder: 'सभी फ़ील्ड डिवाइस के लिए आपातकालीन अलर्ट लिखें...',
+        sendBtn: 'अलर्ट प्रसारित करें',
+        sendingBtn: 'प्रसारित हो रहा है...',
+        refreshBtn: 'स्थिति रिफ्रेश करें',
+        recentTitle: 'हालिया ब्रॉडकास्ट',
+        noBroadcasts: 'अभी तक कोई ब्रॉडकास्ट नहीं भेजा गया।',
+        matrixTitle: 'प्रति-डिवाइस / अधिकारी डिलीवरी स्थिति',
+        listenBtn: 'अलर्ट सुनें'
+      },
+      r2: {
+        title: 'R2 प्राथमिकता स्कोरिंग, यात्रा-समय आवंटन व सिमुलेशन',
+        runSimBtn: '30-घटना सिमुलेशन चलाएं',
+        runningSimBtn: 'सिमुलेशन चल रहा है...',
+        evalQueueBtn: 'लाइव कतार जांचें',
+        analyzingBtn: 'विश्लेषण जारी...',
+        fcfsLabel: 'FCFS आधाररेखा',
+        r2Label: 'R2 सर्वोत्तम आवंटन',
+        reductionLabel: 'प्रतिक्रिया समय में कमी',
+        duplicatesLabel: 'संभावित डुप्लिकेट घटनाएं (≤ 200 मी व ≤ 10 मि)'
       }
     }
   }

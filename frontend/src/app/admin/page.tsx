@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { getDefaultRouteForRole } from '../../auth/permissions';
 import { useApp } from '../../context/AppContext';
+import { useI18n } from '../../context/I18nContext';
 import { HUDPanel } from '../../components/ui/HUDPanel';
 import { TacticalMap } from '../../components/shared/TacticalMap';
 import { Hero3DGisView, FlyTo3DTarget } from '../../components/shared/Hero3DGisView';
@@ -96,6 +97,8 @@ export default function StateAdminPortal() {
   const router = useRouter();
   const { user, token, authMode, logout, isAuthenticated, isLoading } = useAuth();
   const { isOnline, activeAlerts, clearAlerts } = useApp();
+  const { t } = useI18n();
+  const at = t.portals.admin;
 
   const [activeTab, setActiveTab] = useState<StateTab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
@@ -463,10 +466,10 @@ export default function StateAdminPortal() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-wider truncate">
-                HERO STATE OVERSIGHT &amp; GOVERNANCE PORTAL
+                {at.headerTitle}
               </h1>
               <span className="text-[10px] px-2.5 py-0.5 bg-[#1E3A6D] border border-sky-400/35 text-sky-200 rounded-md font-bold uppercase tracking-wide">
-                STATE HQ
+                {at.stateHqBadge}
               </span>
             </div>
             <p className="text-[11px] text-slate-300 font-medium truncate mt-0.5">
@@ -497,10 +500,10 @@ export default function StateAdminPortal() {
             />
             <span className="hidden sm:inline">
               {stateLinkHealthy
-                ? 'STATE LINK ACTIVE'
+                ? at.linkActive
                 : fetchError || infraHealth?.status === 'Offline'
-                  ? 'STATE LINK OFFLINE'
-                  : 'SYNCING / DEGRADED'}
+                  ? at.linkOffline
+                  : at.linkDegraded}
             </span>
           </span>
 
@@ -605,19 +608,19 @@ export default function StateAdminPortal() {
         >
           <nav aria-label="State Command Channels" className="space-y-1">
             <span className="text-[10px] text-slate-400 uppercase tracking-widest px-2.5 mb-2 block font-extrabold">
-              STATE OVERSIGHT &amp; COMMAND
+              {at.sidebarTitle}
             </span>
             {[
-              { id: 'overview' as const, label: 'State Dashboard', icon: Building2 },
-              { id: 'districts' as const, label: 'District Command & Intelligence', icon: Eye },
+              { id: 'overview' as const, label: at.nav.overview, icon: Building2 },
+              { id: 'districts' as const, label: at.nav.districts, icon: Eye },
               {
                 id: 'escalations' as const,
-                label: 'State Escalations',
+                label: at.nav.escalations,
                 icon: ShieldAlert,
                 badge: commandSummary?.overview.unacknowledgedStateEscalations || 0
               },
-              { id: 'map' as const, label: 'Statewide Map (2D)', icon: MapIcon },
-              { id: 'governance' as const, label: 'Resources & Governance', icon: Shield }
+              { id: 'map' as const, label: at.nav.map, icon: MapIcon },
+              { id: 'governance' as const, label: at.nav.governance, icon: Shield }
             ].map(item => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -653,7 +656,7 @@ export default function StateAdminPortal() {
           {/* Standalone Disaster Intelligence Modules (Preserved) */}
           <nav aria-label="Disaster Intelligence Modules" className="border-t border-slate-100 pt-3 space-y-1">
             <span className="text-[10px] text-slate-400 uppercase tracking-widest px-2.5 mb-1.5 block font-extrabold">
-              DISASTER INTELLIGENCE
+              {at.disasterTitle}
             </span>
             {getEnabledIntelligenceModules().map(mod => {
               const Icon =

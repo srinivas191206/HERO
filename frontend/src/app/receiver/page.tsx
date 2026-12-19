@@ -37,6 +37,7 @@ import { ReceiverRetrySection } from '../../components/receiver/ReceiverRetrySec
 import { ReceiverHealthSection } from '../../components/receiver/ReceiverHealthSection';
 import { ReceiverDiagnosticsSection } from '../../components/receiver/ReceiverDiagnosticsSection';
 import { resolveAutoBackendUrl } from '../../services/network/autoBackendDiscovery';
+import { useI18n } from '../../context/I18nContext';
 
 function getOrCreateDeviceId(): string {
   if (typeof window === 'undefined') return 'rx_server_ssr';
@@ -62,6 +63,8 @@ function getStoredGatewayKey(): string {
 }
 
 export default function ReceiverConsolePage() {
+  const { t } = useI18n();
+  const rt = t.portals.receiver;
   const [navTab, setNavTab] = useState<'home' | 'alerts' | 'analytics' | 'settings'>('home');
   const [alertFilter, setAlertFilter] = useState<'active' | 'forwarded' | 'failed' | 'all'>('active');
   const [searchQuery, setSearchQuery] = useState('');
@@ -539,10 +542,10 @@ export default function ReceiverConsolePage() {
               </div>
               <div>
                 <h1 className="text-base font-extrabold tracking-tight leading-tight">
-                  HERO SOS Monitor
+                  {rt.headerTitle}
                 </h1>
                 <p className="text-[11px] text-slate-300">
-                  Automatic SOS Capture &amp; Forwarding
+                  {rt.headerSubtitle}
                 </p>
               </div>
             </div>
@@ -570,7 +573,7 @@ export default function ReceiverConsolePage() {
                   autoForwardingOn ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400'
                 }`}
               />
-              <span>Auto Forwarding: {autoForwardingOn ? 'ON' : 'PAUSED'}</span>
+              <span>{autoForwardingOn ? rt.autoForwardOn : rt.autoForwardPaused}</span>
             </div>
             <div className="h-4 w-px bg-white/20 shrink-0" />
             <div className="flex items-center gap-1.5 text-[11px] text-slate-200 truncate">
@@ -611,7 +614,7 @@ export default function ReceiverConsolePage() {
                   </div>
                   <span className="text-xl font-extrabold text-slate-900">{activeAlertsList.length}</span>
                 </div>
-                <div className="mt-2 text-[11px] font-semibold text-slate-700">Active Alerts</div>
+                <div className="mt-2 text-[11px] font-semibold text-slate-700">{rt.activeAlerts}</div>
               </div>
 
               <div className="rounded-2xl bg-sky-50 border border-sky-100 p-3 shadow-xs">
@@ -623,7 +626,7 @@ export default function ReceiverConsolePage() {
                     {gatewayStatus.forwardedTodayCount || forwardedAlertsList.length}
                   </span>
                 </div>
-                <div className="mt-2 text-[11px] font-semibold text-slate-700 leading-tight">Forwarded Today</div>
+                <div className="mt-2 text-[11px] font-semibold text-slate-700 leading-tight">{rt.forwardedToday}</div>
               </div>
 
               <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-3 shadow-xs">
@@ -633,7 +636,7 @@ export default function ReceiverConsolePage() {
                   </div>
                   <span className="text-lg font-extrabold text-slate-900">{systemOnlinePct}</span>
                 </div>
-                <div className="mt-2 text-[11px] font-semibold text-slate-700 leading-tight">System Online</div>
+                <div className="mt-2 text-[11px] font-semibold text-slate-700 leading-tight">{rt.systemOnline}</div>
               </div>
             </div>
 
@@ -642,7 +645,7 @@ export default function ReceiverConsolePage() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Radio className="w-4 h-4 text-rose-600" />
-                  <h2 className="text-sm font-extrabold text-slate-900">Live SOS Alerts</h2>
+                  <h2 className="text-sm font-extrabold text-slate-900">{rt.liveSosAlerts}</h2>
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-slate-400">
                   <span>Last updated: {lastUpdatedLabel}</span>
@@ -659,10 +662,10 @@ export default function ReceiverConsolePage() {
               {/* Filter Pills */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {[
-                  { id: 'active' as const, label: `Active (${activeAlertsList.length})` },
-                  { id: 'forwarded' as const, label: 'Forwarded' },
-                  { id: 'failed' as const, label: 'Failed' },
-                  { id: 'all' as const, label: 'All' }
+                  { id: 'active' as const, label: `${rt.filters.active} (${activeAlertsList.length})` },
+                  { id: 'forwarded' as const, label: rt.filters.forwarded },
+                  { id: 'failed' as const, label: rt.filters.failed },
+                  { id: 'all' as const, label: rt.filters.all }
                 ].map(f => (
                   <button
                     key={f.id}
@@ -928,10 +931,10 @@ export default function ReceiverConsolePage() {
       >
         <div className="max-w-lg mx-auto grid grid-cols-4 px-2 py-1.5">
           {[
-            { id: 'home' as const, label: 'Home', icon: <Home className="w-4 h-4" /> },
-            { id: 'alerts' as const, label: 'Alerts', icon: <Bell className="w-4 h-4" /> },
-            { id: 'analytics' as const, label: 'Analytics', icon: <BarChart3 className="w-4 h-4" /> },
-            { id: 'settings' as const, label: 'Settings', icon: <Settings className="w-4 h-4" /> }
+            { id: 'home' as const, label: rt.nav.home, icon: <Home className="w-4 h-4" /> },
+            { id: 'alerts' as const, label: rt.nav.alerts, icon: <Bell className="w-4 h-4" /> },
+            { id: 'analytics' as const, label: rt.nav.analytics, icon: <BarChart3 className="w-4 h-4" /> },
+            { id: 'settings' as const, label: rt.nav.settings, icon: <Settings className="w-4 h-4" /> }
           ].map(item => {
             const active = navTab === item.id;
             return (

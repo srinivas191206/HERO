@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCheck, Clock, Radio, RefreshCw, Send, Users } from 'lucide-react';
+import { CheckCheck, Clock, Radio, RefreshCw, Send, Users, Volume2 } from 'lucide-react';
 import { getCityBackendUrl as getApiBase } from '../../services/city/CityPortalService';
+import { useI18n } from '../../context/I18nContext';
 
 interface BroadcastMessage {
   id: string;
@@ -44,6 +45,8 @@ interface BroadcastPanelProps {
 }
 
 export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scope', refreshKey = 0 }: BroadcastPanelProps) {
+  const { t, speak } = useI18n();
+  const bt = t.portals.broadcast;
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -145,7 +148,7 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
         <div>
           <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
             <Radio className="w-4 h-4 text-[#1557A6]" />
-            Command Broadcast &amp; Per-Device Delivery Status
+            {bt.title}
           </h3>
           <p className="text-xs text-slate-500">Target: {scopeLabel}</p>
         </div>
@@ -158,7 +161,7 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
           className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loadingReceipts ? 'animate-spin' : ''}`} />
-          Refresh Status
+          {bt.refreshBtn}
         </button>
       </div>
 
@@ -167,7 +170,7 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Type emergency broadcast alert for all field devices..."
+          placeholder={bt.placeholder}
           className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#1557A6]"
         />
         <button
@@ -176,7 +179,7 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
           className="px-4 py-2 rounded-xl bg-[#0B2A5B] hover:bg-[#1557A6] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Send className="w-3.5 h-3.5" />
-          {sending ? 'Broadcasting...' : 'Broadcast Alert'}
+          {sending ? bt.sendingBtn : bt.sendBtn}
         </button>
       </form>
 
@@ -185,29 +188,41 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Recent Broadcasts List */}
         <div className="space-y-2">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Recent Broadcasts</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{bt.recentTitle}</div>
           {broadcasts.length === 0 ? (
             <div className="text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl p-3">
-              No broadcasts sent yet.
+              {bt.noBroadcasts}
             </div>
           ) : (
             <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
               {broadcasts.map((b) => (
-                <button
+                <div
                   key={b.id}
-                  type="button"
-                  onClick={() => setSelectedId(b.id)}
-                  className={`w-full text-left p-2.5 rounded-xl border text-xs transition cursor-pointer ${
+                  className={`w-full p-2.5 rounded-xl border text-xs transition ${
                     selectedId === b.id
                       ? 'border-[#1557A6] bg-sky-50'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  <div className="font-semibold text-slate-900 line-clamp-2">{b.body}</div>
-                  <div className="text-[10px] text-slate-500 mt-1">
-                    {new Date(b.timestamp).toLocaleString()}
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(b.id)}
+                    className="w-full text-left cursor-pointer"
+                  >
+                    <div className="font-semibold text-slate-900 line-clamp-2">{b.body}</div>
+                    <div className="text-[10px] text-slate-500 mt-1">
+                      {new Date(b.timestamp).toLocaleString()}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => speak(b.body)}
+                    className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold cursor-pointer hover:bg-emerald-100"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    {bt.listenBtn}
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -218,7 +233,7 @@ export function BroadcastPanel({ token, scopeLabel = 'All Field Officers in Scop
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5" />
-              Per-Device / Officer Delivery Status
+              {bt.matrixTitle}
             </div>
             {receipts && (
               <div className="flex items-center gap-2 text-[11px] font-bold">

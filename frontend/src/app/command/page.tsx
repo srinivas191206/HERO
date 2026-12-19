@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { getDefaultRouteForRole } from '../../auth/permissions';
 import { useApp } from '../../context/AppContext';
+import { useI18n } from '../../context/I18nContext';
 import { HUDPanel } from '../../components/ui/HUDPanel';
 import { FlyTo3DTarget } from '../../components/shared/Hero3DGisView';
 import { matchApDistrict } from '../../utils/apDistricts';
@@ -68,6 +69,8 @@ export default function CommandCenterDashboard() {
   const { user, logout, token, authMode, isAuthenticated, isLoading, isForcedOffline, simulateOfflineToggle } =
     useAuth();
   const { isOnline, activeAlerts, clearAlerts, queueSize } = useApp();
+  const { t } = useI18n();
+  const dt = t.portals.command;
 
   // State Admin may pass ?districtId=... when inspecting; Dispatchers are strictly locked to user.districtId
   const [stateAdminDistrictOverride, setStateAdminDistrictOverride] = useState<string | null>(null);
@@ -734,20 +737,20 @@ export default function CommandCenterDashboard() {
     (overviewData?.overview.stateResponsesAwaitingDistrictAction || 0);
 
   const navItems = [
-    { id: 'dashboard', label: 'A. District Dashboard', icon: Activity },
-    { id: 'operations', label: 'B. Live Operations', icon: ShieldAlert },
-    { id: 'jurisdictions', label: 'C. Cities & Jurisdictions', icon: Building2 },
-    { id: 'coordination', label: 'D. Incident Coordination', icon: ArrowRightLeft },
+    { id: 'dashboard', label: dt.nav.dashboard, icon: Activity },
+    { id: 'operations', label: dt.nav.operations, icon: ShieldAlert },
+    { id: 'jurisdictions', label: dt.nav.jurisdictions, icon: Building2 },
+    { id: 'coordination', label: dt.nav.coordination, icon: ArrowRightLeft },
     {
       id: 'escalations',
-      label: `E. Escalations${pendingEscalationBadge > 0 ? ` (${pendingEscalationBadge})` : ''}`,
+      label: `${dt.nav.escalations}${pendingEscalationBadge > 0 ? ` (${pendingEscalationBadge})` : ''}`,
       icon: AlertTriangle
     },
-    { id: 'resources', label: 'F. District Resources', icon: Users },
-    { id: 'map', label: 'G. District Map & 3D GIS', icon: MapIcon },
-    { id: 'analytics', label: 'H. History & Analytics', icon: BarChart3 },
-    { id: 'admin', label: 'I. Administration', icon: Settings },
-    { id: 'comms', label: 'Mesh Comms & Evidence', icon: Radio }
+    { id: 'resources', label: dt.nav.resources, icon: Users },
+    { id: 'map', label: dt.nav.map, icon: MapIcon },
+    { id: 'analytics', label: dt.nav.analytics, icon: BarChart3 },
+    { id: 'admin', label: dt.nav.admin, icon: Settings },
+    { id: 'comms', label: dt.nav.comms, icon: Radio }
   ];
 
   return (
@@ -767,7 +770,7 @@ export default function CommandCenterDashboard() {
 
           {/* Authoritative District Identity — Read-Only for Dispatchers */}
           <div className="flex items-center gap-2">
-            <span className="text-slate-400 font-black uppercase text-[10px]">ACTIVE DISTRICT:</span>
+            <span className="text-slate-400 font-black uppercase text-[10px]">{dt.activeDistrict}:</span>
             {user.role === 'state_admin' && syncStatus?.availableDistricts?.length ? (
               <select
                 aria-label="Select active district"
@@ -799,22 +802,22 @@ export default function CommandCenterDashboard() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="text-slate-400 font-black uppercase text-[10px]">LINK:</span>
+            <span className="text-slate-400 font-black uppercase text-[10px]">{dt.link}:</span>
             <span className={`font-black text-[10px] uppercase ${isOnline ? 'text-emerald-600' : 'text-red-600'}`}>
-              {isOnline ? 'CONNECTED' : 'OFFLINE'}
+              {isOnline ? dt.connected : dt.offline}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="bg-sky-100 text-sky-700 px-2.5 py-0.5 rounded-full font-black text-[10px]">
-              {(syncStatus?.pendingCount ?? 0) + queueSize} QUEUED
+              {(syncStatus?.pendingCount ?? 0) + queueSize} {dt.queued}
             </span>
             <button
               onClick={handleTriggerCloudSync}
               className="px-2.5 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[10px] font-black flex items-center gap-1 cursor-pointer"
             >
               <UploadCloud className="w-3 h-3" />
-              SYNC TO STATE
+              {dt.syncToState}
             </button>
           </div>
 
@@ -844,7 +847,7 @@ export default function CommandCenterDashboard() {
             }`}
           >
             <RadioTower className="w-3 h-3" />
-            {isForcedOffline ? 'RESTORE LINK' : 'GO OFFLINE'}
+            {isForcedOffline ? dt.restoreLink : dt.goOffline}
           </button>
         </div>
       </div>
@@ -858,7 +861,7 @@ export default function CommandCenterDashboard() {
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase leading-none">
-                {activeDistrictMeta.name} — DISTRICT COMMAND
+                {activeDistrictMeta.name} — {dt.headerTitle}
               </h1>
               <span className="text-[9px] px-2.5 py-0.5 border border-sky-200 bg-sky-50 text-sky-700 font-black uppercase tracking-wider rounded-full">
                 {activeDistrictMeta.code} HQ
@@ -920,7 +923,7 @@ export default function CommandCenterDashboard() {
         <aside className="w-full lg:w-64 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white/80 flex flex-col justify-between p-4 z-10">
           <div className="space-y-1">
             <span className="text-[9px] text-slate-400 uppercase tracking-widest px-3 mb-2 block font-black">
-              DISTRICT COMMAND WORKSPACES
+              {dt.workspacesTitle}
             </span>
             {navItems.map(item => {
               const Icon = item.icon;

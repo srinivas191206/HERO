@@ -21,6 +21,7 @@ import { SocketTransportProvider } from '../../services/communication/SocketTran
 import { clientEventBus } from '../../services/events/EventBus';
 import { SyncClient } from '../../services/sync/SyncClient';
 import { SyncStatusBanner } from '../../components/shared/SyncStatusBanner';
+import { useI18n } from '../../context/I18nContext';
 import {
   StationAssignmentRow,
   StationAuditLogRow,
@@ -56,6 +57,8 @@ function getApiBase(): string {
 }
 
 export default function PoliceStationWorkspacePage() {
+  const { t: i18n } = useI18n();
+  const st = i18n.portals.station;
   const [authUser, setAuthUser] = useState<any>(null);
   const [token, setToken] = useState<string | null>(null);
   const [stationId, setStationId] = useState<string | null>(null);
@@ -607,14 +610,14 @@ export default function PoliceStationWorkspacePage() {
   );
 
   const tabs: Array<{ id: StationSectionTab; label: string; icon: React.ReactNode }> = [
-    { id: 'dashboard', label: 'A. Dashboard', icon: <Activity className="w-4 h-4" /> },
-    { id: 'incidents', label: 'B. Live Incidents', icon: <ShieldAlert className="w-4 h-4" /> },
-    { id: 'assignments', label: 'C. Assignments', icon: <ClipboardList className="w-4 h-4" /> },
-    { id: 'personnel', label: 'D. Officers & Teams', icon: <Users className="w-4 h-4" /> },
-    { id: 'comms', label: 'E. Comms & Map', icon: <MessageSquare className="w-4 h-4" /> },
-    { id: 'evidence', label: 'F. Evidence & Reports', icon: <FileCheck2 className="w-4 h-4" /> },
-    { id: 'history', label: 'G. History', icon: <Archive className="w-4 h-4" /> },
-    { id: 'admin', label: 'H. Administration', icon: <Settings className="w-4 h-4" /> }
+    { id: 'dashboard', label: st.nav.dashboard, icon: <Activity className="w-4 h-4" /> },
+    { id: 'incidents', label: st.nav.incidents, icon: <ShieldAlert className="w-4 h-4" /> },
+    { id: 'assignments', label: st.nav.assignments, icon: <ClipboardList className="w-4 h-4" /> },
+    { id: 'personnel', label: st.nav.personnel, icon: <Users className="w-4 h-4" /> },
+    { id: 'comms', label: st.nav.comms, icon: <MessageSquare className="w-4 h-4" /> },
+    { id: 'evidence', label: st.nav.evidence, icon: <FileCheck2 className="w-4 h-4" /> },
+    { id: 'history', label: st.nav.history, icon: <Archive className="w-4 h-4" /> },
+    { id: 'admin', label: st.nav.admin, icon: <Settings className="w-4 h-4" /> }
   ];
 
   return (
@@ -645,7 +648,7 @@ export default function PoliceStationWorkspacePage() {
                   {overview?.station?.name || 'Police Station Operational Workspace'}
                 </h1>
                 <span className="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30 font-bold uppercase">
-                  STATION WORKSPACE
+                  {st.workspaceBadge}
                 </span>
                 {overview?.station?.isCampusHackathonWorkspace && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-semibold">
@@ -686,7 +689,7 @@ export default function PoliceStationWorkspacePage() {
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white border border-white/15 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Sync
+              {st.sync}
             </button>
             <button
               type="button"
@@ -694,7 +697,7 @@ export default function PoliceStationWorkspacePage() {
               className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-semibold text-red-100 border border-red-400/30 flex items-center gap-1.5 cursor-pointer transition"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Exit
+              {st.exit}
             </button>
           </div>
         </div>
@@ -722,7 +725,7 @@ export default function PoliceStationWorkspacePage() {
         {/* Desktop Left Sidebar matching State/District/City portals */}
         <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white border-r border-slate-200 p-4 gap-1">
           <div className="px-2 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Station Field Execution
+            {st.executionTitle}
           </div>
           {tabs.map(t => {
             const active = activeTab === t.id;

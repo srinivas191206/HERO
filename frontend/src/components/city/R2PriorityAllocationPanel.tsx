@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Cpu, GitMerge, Play, RefreshCw } from 'lucide-react';
 import { getCityBackendUrl as getApiBase } from '../../services/city/CityPortalService';
+import { useI18n } from '../../context/I18nContext';
 
 interface R2SimulationData {
   incidentCount: number;
@@ -82,6 +83,8 @@ interface R2PriorityAllocationPanelProps {
 }
 
 export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2PriorityAllocationPanelProps) {
+  const { t } = useI18n();
+  const rt = t.portals.r2;
   const [simLoading, setSimLoading] = useState(false);
   const [triageLoading, setTriageLoading] = useState(false);
   const [simData, setSimData] = useState<R2SimulationData | null>(null);
@@ -142,7 +145,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
         <div>
           <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
             <Cpu className="w-4 h-4 text-[#1557A6]" />
-            R2 Priority Scoring, Travel-Time Allocation &amp; Simulation
+            {rt.title}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Formula: <span className="font-mono text-[11px] text-slate-700">S = W_type + 4·min(P, 25) + 1.5·min(W_min, 60)</span> · Advisory &amp; benchmark only (never alters live data)
@@ -166,7 +169,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B2A5B] hover:bg-[#1557A6] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             <Play className="w-3.5 h-3.5" />
-            {simLoading ? 'Running 30-Incident Sim...' : 'Run 30-Incident Simulation'}
+            {simLoading ? rt.runningSimBtn : rt.runSimBtn}
           </button>
           <button
             type="button"
@@ -175,7 +178,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${triageLoading ? 'animate-spin' : ''}`} />
-            {triageLoading ? 'Analyzing...' : 'Evaluate Live Queue'}
+            {triageLoading ? rt.analyzingBtn : rt.evalQueueBtn}
           </button>
         </div>
       </div>
@@ -192,7 +195,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                FCFS Baseline ({simData.incidentCount} inc / {simData.unitCount} units)
+                {rt.fcfsLabel} ({simData.incidentCount} inc / {simData.unitCount} units)
               </div>
               <div className="mt-1 text-lg font-black text-slate-900">
                 {simData.fcfs.avgResponseMinutes.toFixed(2)} min
@@ -204,7 +207,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
 
             <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3">
               <div className="text-[10px] font-bold uppercase tracking-wider text-sky-800">
-                R2 Optimal Allocation ({simData.solver})
+                {rt.r2Label} ({simData.solver})
               </div>
               <div className="mt-1 text-lg font-black text-sky-950">
                 {simData.r2.avgResponseMinutes.toFixed(2)} min
@@ -217,7 +220,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
               <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Response Time Reduction
+                {rt.reductionLabel}
               </div>
               <div className="mt-1 text-lg font-black text-emerald-900">
                 {simData.improvementPct.toFixed(2)}% faster
@@ -232,7 +235,7 @@ export function R2PriorityAllocationPanel({ token, districtId, cityId }: R2Prior
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-1">
               <div className="font-bold text-amber-950 flex items-center gap-1.5">
                 <GitMerge className="w-3.5 h-3.5 text-amber-700" />
-                Flagged Duplicate Candidates (≤ 200 m &amp; ≤ 10 min)
+                {rt.duplicatesLabel}
               </div>
               {simData.duplicateCandidates.map((dup) => (
                 <div key={`${dup.incidentAId}-${dup.incidentBId}`} className="text-amber-900 font-mono text-[11px]">
