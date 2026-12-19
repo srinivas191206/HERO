@@ -78,14 +78,18 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const saved = localStorage.getItem('safewalk_language');
       if (saved === 'en' || saved === 'te' || saved === 'hi') return saved;
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
     return 'en';
   });
 
   useEffect(() => {
     try {
       document.documentElement.lang = lang;
-    } catch {}
+    } catch {
+      // ignore DOM errors
+    }
   }, [lang]);
 
   const setLang = useCallback((next: SafeWalkLang) => {
@@ -93,7 +97,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       localStorage.setItem('safewalk_language', next);
       document.documentElement.lang = next;
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   const speak = useCallback(
@@ -105,7 +111,9 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         u.lang = DICT[lang].ttsLocale;
         u.rate = 0.95;
         window.speechSynthesis.speak(u);
-      } catch {}
+      } catch {
+        // ignore speech synthesis errors
+      }
     },
     [lang]
   );
@@ -117,6 +125,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useSafeWalkLanguage(): LanguageContextValue {
   const ctx = useContext(LanguageContext);
   if (!ctx) {

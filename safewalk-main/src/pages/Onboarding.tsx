@@ -114,7 +114,7 @@ const Onboarding = ({ onComplete }: OnboardingProps) => {
   };
 
   const handleRequestPermissions = async () => {
-    let permissionResults: string[] = [];
+    const permissionResults: string[] = [];
 
     // 1. Request Location
     try {

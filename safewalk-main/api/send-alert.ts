@@ -23,6 +23,12 @@ const allowedOrigins = (process.env.SAFEWALK_ALLOWED_ORIGINS || '')
     .map((o) => o.trim())
     .filter(Boolean);
 
+interface AlertContactPayload {
+    phone: string;
+    whatsapp_enabled?: boolean;
+    whatsappEnabled?: boolean;
+}
+
 function timingSafeMatch(a: string, b: string): boolean {
     const bufA = Buffer.from(a);
     const bufB = Buffer.from(b);
@@ -81,7 +87,7 @@ export default async function handler(
             return response.status(400).json({ error: 'Valid alert message (1-1000 chars) is required' });
         }
         const invalidContact = contacts.some(
-            (c: any) => typeof c?.phone !== 'string' || !/^\+?[0-9\-\s]{7,20}$/.test(c.phone.trim())
+            (c: AlertContactPayload) => typeof c?.phone !== 'string' || !/^\+?[0-9\-\s]{7,20}$/.test(c.phone.trim())
         );
         if (invalidContact) {
             return response.status(400).json({ error: 'Each contact must have a valid phone number' });
@@ -96,12 +102,12 @@ export default async function handler(
         }
 
         const client = Twilio(accountSid, authToken);
-        const errors: any[] = [];
-        const successes: any[] = [];
+        const errors: Array<{ contact: string; error: string }> = [];
+        const successes: string[] = [];
 
         // Send SMS/WhatsApp to each contact
         await Promise.all(
-            contacts.map(async (contact: any) => {
+            (contacts as AlertContactPayload[]).map(async (contact) => {
                 try {
                     const to = contact.phone;
 
