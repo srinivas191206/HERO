@@ -17,6 +17,19 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
+function safeParseTimeline(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -67,19 +80,33 @@ Deno.serve(async (req: Request) => {
     for (const item of items) {
       const { queueId, entityType, payload } = item;
       if (entityType === 'incident') {
-        const timeline = typeof payload.timeline === 'string' ? JSON.parse(payload.timeline) : payload.timeline || [];
+        const timeline = safeParseTimeline(payload.timeline);
         await supabase.from('incidents').upsert({
           id: payload.id,
+          reference_number: payload.referenceNumber ?? null,
           district_id: districtId,
+          city_id: payload.cityId ?? null,
+          city_name: payload.cityName ?? null,
+          police_station_id: payload.policeStationId ?? null,
+          police_station_name: payload.policeStationName ?? null,
           title: payload.title,
           description: payload.description,
+          category: payload.category ?? payload.incidentType ?? null,
+          incident_type: payload.incidentType ?? payload.category ?? null,
+          people_affected: Number.isFinite(Number(payload.peopleAffected)) ? Math.max(0, Math.round(Number(payload.peopleAffected))) : 0,
+          photo_data: payload.photoData ?? null,
+          idempotency_key: payload.idempotencyKey ?? null,
           priority: payload.priority,
           status: payload.status,
+          lifecycle_state: payload.lifecycleState ?? 'received',
+          urgency: payload.urgency ?? null,
+          confidence: payload.confidence ?? null,
           location_lat: payload.locationLat ?? null,
           location_lng: payload.locationLng ?? null,
           reporter_id: payload.reporterId,
           assignee_id: payload.assigneeId ?? null,
           timestamp: payload.timestamp,
+          updated_at: payload.updatedAt ?? now,
           timeline,
         }, { onConflict: 'id' });
       } else if (entityType === 'message') {
@@ -93,6 +120,10 @@ Deno.serve(async (req: Request) => {
           priority: payload.priority ?? 5,
           timestamp: payload.timestamp,
           is_broadcast: Boolean(payload.isBroadcast),
+          delivery_status: payload.deliveryStatus ?? 'delivered',
+          delivered_at: payload.deliveredAt ?? null,
+          read_at: payload.readAt ?? null,
+          read_by: payload.readBy ?? null,
         }, { onConflict: 'id' });
       } else if (entityType === 'evidence') {
         await supabase.from('evidence').upsert({

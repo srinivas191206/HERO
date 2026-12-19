@@ -26,17 +26,28 @@ export class SocketManager {
   private heartbeatInterval: NodeJS.Timeout | null = null;
 
   constructor(server: HttpServer) {
-    // SEC-03: Socket.IO CORS uses same allowlist as the HTTP server (env var or dev defaults)
+    // SEC-03: Socket.IO CORS uses same allowlist as the HTTP server (env var or local/LAN defaults)
     const allowedOrigins: string[] = process.env.HERO_ALLOWED_ORIGINS
       ? process.env.HERO_ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
-      : ['http://localhost:3000', 'http://localhost:5001', 'capacitor://localhost', 'http://localhost'];
+      : [
+          'http://localhost:3000',
+          'http://localhost:3005',
+          'http://127.0.0.1:3005',
+          'http://localhost:5001',
+          'capacitor://localhost',
+          'http://localhost',
+          'https://localhost'
+        ];
 
     this.io = new Server(server, {
       cors: {
         origin: (origin, callback) => {
           if (!origin) return callback(null, true);
           if (allowedOrigins.includes(origin)) return callback(null, true);
-          if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(origin)) {
+          if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(origin)) {
+            return callback(null, true);
+          }
+          if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
             return callback(null, true);
           }
           callback(new Error(`CORS: socket origin '${origin}' is not permitted.`));

@@ -61,27 +61,36 @@ function resolveBackendEntry() {
 }
 
 function startOfflineStaticServer(outDir) {
+  const resolvedOutDir = path.resolve(outDir);
   return new Promise((resolve) => {
     staticServer = http.createServer((req, res) => {
       const reqUrl = (req.url || '/').split('?')[0];
-      let relativePath = decodeURIComponent(reqUrl);
+      let relativePath;
+      try {
+        relativePath = decodeURIComponent(reqUrl);
+      } catch {
+        res.writeHead(400);
+        res.end('Bad request');
+        return;
+      }
       if (relativePath === '/') relativePath = '/index.html';
 
-      let targetPath = path.join(outDir, relativePath);
+      let targetPath = path.resolve(resolvedOutDir, `.${relativePath.startsWith('/') ? relativePath : `/${relativePath}`}`);
 
       // Handle Next.js static export clean routes: /command -> /command.html, /admin -> /admin.html, etc.
       if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
-        const htmlCandidate = path.join(outDir, `${relativePath.replace(/\/$/, '')}.html`);
+        const htmlCandidate = path.resolve(resolvedOutDir, `.${relativePath.replace(/\/$/, '')}.html`);
         if (fs.existsSync(htmlCandidate)) {
           targetPath = htmlCandidate;
         } else if (fs.existsSync(path.join(targetPath, 'index.html'))) {
           targetPath = path.join(targetPath, 'index.html');
         } else {
-          targetPath = path.join(outDir, '404.html');
+          targetPath = path.join(resolvedOutDir, '404.html');
         }
       }
 
-      if (!targetPath.startsWith(outDir) || !fs.existsSync(targetPath)) {
+      const insideOutDir = targetPath === resolvedOutDir || targetPath.startsWith(resolvedOutDir + path.sep);
+      if (!insideOutDir || !fs.existsSync(targetPath)) {
         res.writeHead(404);
         res.end('Not found');
         return;

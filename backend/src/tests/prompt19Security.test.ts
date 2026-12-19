@@ -364,3 +364,39 @@ test('SEC-02: Login rate limiter blocks brute-force attempts after threshold', a
   }
   assert.equal(saw429, true, 'Expected HTTP 429 Too Many Requests after repeated failed logins');
 });
+
+test('SEC-03 & SEC-05: Socket.IO allows port 3005 / LAN even in production mode and /api/credentials/directory omits defaultPin in production', async () => {
+  const prevEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const shoToken = signForUser('u_p19_sho_1town');
+    const socket = ioClient(baseUrl, {
+      auth: { token: shoToken },
+      transports: ['websocket'],
+      extraHeaders: { Origin: 'http://localhost:3005' }
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Socket connect timeout on :3005 origin')), 5000);
+      socket.on('connect', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      socket.on('connect_error', (err: Error) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+    socket.disconnect();
+
+    const cmdToken = signForUser('u_p19_city_kkd');
+    const credRes = await fetch(`${baseUrl}/api/credentials/directory`, {
+      headers: { Authorization: `Bearer ${cmdToken}` }
+    });
+    assert.equal(credRes.status, 200);
+    const credBody = (await credRes.json()) as Record<string, any>;
+    assert.equal(credBody.defaultPin, undefined);
+  } finally {
+    process.env.NODE_ENV = prevEnv;
+  }
+});

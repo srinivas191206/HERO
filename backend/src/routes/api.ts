@@ -2442,7 +2442,6 @@ router.post('/evidence/:id/verify', authenticateJWT, requirePermission('evidence
 // GET /api/credentials/directory (Strictly scoped operational logins directory; denies officers & non-user-managers)
 router.get('/credentials/directory', authenticateJWT, requireRole('state_admin', 'dispatcher', 'city_commander', 'station_commander'), (req: AuthenticatedRequest, res: Response) => {
   try {
-    const defaultPin = process.env.HERO_DEFAULT_PIN || 'police';
     const isState = req.user?.role === 'state_admin';
     const scope = resolveRequestScope(req);
 
@@ -2516,12 +2515,16 @@ router.get('/credentials/directory', authenticateJWT, requireRole('state_admin',
             : [scope.districtId])
     ) as any[];
 
+    const exposePin = process.env.NODE_ENV !== 'production' || process.env.HERO_EXPOSE_DEMO_PIN === '1';
+    const defaultPin = exposePin ? (process.env.HERO_DEFAULT_PIN || 'police') : undefined;
+    const attachPin = (r: Record<string, unknown>) => (exposePin ? { ...r, defaultPin } : r);
+
     res.json({
-      defaultPin,
-      districtDispatchers: districtLogins.map(r => ({ ...r, defaultPin })),
-      cityUsers: cityLogins.map(r => ({ ...r, defaultPin })),
-      stationCommanders: stationLogins.map(r => ({ ...r, defaultPin })),
-      officers: officerLogins.map(r => ({ ...r, defaultPin }))
+      ...(exposePin ? { defaultPin } : {}),
+      districtDispatchers: districtLogins.map(attachPin),
+      cityUsers: cityLogins.map(attachPin),
+      stationCommanders: stationLogins.map(attachPin),
+      officers: officerLogins.map(attachPin)
     });
   } catch (error) {
     return handleApiError(res, error, 'Failed to load credentials directory.');

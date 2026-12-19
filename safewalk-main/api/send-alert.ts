@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import crypto from 'crypto';
 import Twilio from 'twilio';
 
 // Initialize Twilio client
@@ -16,19 +17,36 @@ const waGatewayInstance = process.env.WHATSAPP_GATEWAY_INSTANCE;
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
 const fromNumber = process.env.TWILIO_PHONE_NUMBER;
+const relaySecret = (process.env.SAFEWALK_RELAY_KEY || process.env.HERO_GATEWAY_KEY || '').trim();
+const allowedOrigins = (process.env.SAFEWALK_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+function timingSafeMatch(a: string, b: string): boolean {
+    const bufA = Buffer.from(a);
+    const bufB = Buffer.from(b);
+    return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
 
 export default async function handler(
     request: VercelRequest,
     response: VercelResponse
 ) {
-    // CORS Configuration - Allow all for emergency safety app testing
-    response.setHeader('Access-Control-Allow-Origin', '*');
+    const origin = typeof request.headers.origin === 'string' ? request.headers.origin : '';
+    if (allowedOrigins.length > 0) {
+        if (origin && allowedOrigins.includes(origin)) {
+            response.setHeader('Access-Control-Allow-Origin', origin);
+        }
+    } else {
+        response.setHeader('Access-Control-Allow-Origin', '*');
+    }
 
     response.setHeader('Access-Control-Allow-Credentials', 'true');
     response.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
     response.setHeader(
         'Access-Control-Allow-Headers',
-        'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
+        'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, x-hero-gateway-key'
     );
 
     if (request.method === 'OPTIONS') {
@@ -40,11 +58,33 @@ export default async function handler(
         return response.status(405).json({ error: 'Method not allowed' });
     }
 
+    if (relaySecret) {
+        const headerKey = typeof request.headers['x-hero-gateway-key'] === 'string' ? request.headers['x-hero-gateway-key'].trim() : '';
+        const authHeader = typeof request.headers.authorization === 'string' ? request.headers.authorization : '';
+        const bearerKey = authHeader.replace(/^Bearer\s+/i, '').trim();
+        const provided = headerKey || bearerKey;
+        if (!provided || !timingSafeMatch(provided, relaySecret)) {
+            return response.status(401).json({ error: 'Unauthorized relay request' });
+        }
+    }
+
     try {
-        const { contacts, location, message } = request.body;
+        const { contacts, message } = request.body || {};
 
         if (!contacts || !Array.isArray(contacts) || contacts.length === 0) {
             return response.status(400).json({ error: 'No contacts provided' });
+        }
+        if (contacts.length > 10) {
+            return response.status(400).json({ error: 'Too many contacts (max 10 per alert)' });
+        }
+        if (typeof message !== 'string' || !message.trim() || message.length > 1000) {
+            return response.status(400).json({ error: 'Valid alert message (1-1000 chars) is required' });
+        }
+        const invalidContact = contacts.some(
+            (c: any) => typeof c?.phone !== 'string' || !/^\+?[0-9\-\s]{7,20}$/.test(c.phone.trim())
+        );
+        if (invalidContact) {
+            return response.status(400).json({ error: 'Each contact must have a valid phone number' });
         }
 
         if (!accountSid || !authToken || !fromNumber) {

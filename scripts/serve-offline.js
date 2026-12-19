@@ -29,24 +29,34 @@ if (!fs.existsSync(OUT_DIR)) {
   process.exit(1);
 }
 
+const RESOLVED_OUT_DIR = path.resolve(OUT_DIR);
+
 const server = http.createServer((req, res) => {
   const reqUrl = (req.url || '/').split('?')[0];
-  let rel = decodeURIComponent(reqUrl);
+  let rel;
+  try {
+    rel = decodeURIComponent(reqUrl);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad request');
+    return;
+  }
   if (rel === '/') rel = '/index.html';
 
-  let target = path.join(OUT_DIR, rel);
+  let target = path.resolve(RESOLVED_OUT_DIR, `.${rel.startsWith('/') ? rel : `/${rel}`}`);
   if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
-    const htmlCandidate = path.join(OUT_DIR, `${rel.replace(/\/$/, '')}.html`);
+    const htmlCandidate = path.resolve(RESOLVED_OUT_DIR, `.${rel.replace(/\/$/, '')}.html`);
     if (fs.existsSync(htmlCandidate)) {
       target = htmlCandidate;
     } else if (fs.existsSync(path.join(target, 'index.html'))) {
       target = path.join(target, 'index.html');
     } else {
-      target = path.join(OUT_DIR, '404.html');
+      target = path.join(RESOLVED_OUT_DIR, '404.html');
     }
   }
 
-  if (!target.startsWith(OUT_DIR) || !fs.existsSync(target)) {
+  const insideOutDir = target === RESOLVED_OUT_DIR || target.startsWith(RESOLVED_OUT_DIR + path.sep);
+  if (!insideOutDir || !fs.existsSync(target)) {
     res.writeHead(404);
     res.end('Not found');
     return;
