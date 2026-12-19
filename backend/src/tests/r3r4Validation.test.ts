@@ -65,9 +65,16 @@ before(async () => {
 });
 
 after(async () => {
-  socketManager.stop();
+  try {
+    socketManager.stop();
+  } catch {}
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('R3.2: Broadcast tracks per-device pending -> delivered -> read receipts and blocks field officers from receipt dashboard', async () => {

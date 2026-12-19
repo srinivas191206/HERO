@@ -92,7 +92,12 @@ after(async () => {
   if (server) {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('SEC-01: Rejects JWT with alg=none bypass attempt', async () => {

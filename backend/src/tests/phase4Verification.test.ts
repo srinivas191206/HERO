@@ -89,7 +89,12 @@ before(async () => {
 after(async () => {
   CloudSyncService.checkCloudReachable = origCheckCloud;
   await new Promise<void>(resolve => server.close(() => resolve()));
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('Phase 4 Consolidated Verification: Full Receiver -> City -> District -> State -> Station -> Officer chain & boundary checks', async () => {

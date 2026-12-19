@@ -90,8 +90,16 @@ before(async () => {
 });
 
 after(async () => {
+  try {
+    socketManager?.stop();
+  } catch {}
   await new Promise<void>(resolve => server.close(() => resolve()));
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('Scenarios 1, 3, 5, 9, 10: HTTPS SOS, Cross-Transport Dedup, Conflict Rejection, City Socket Isolation & Ack->Verify Workflow', async () => {

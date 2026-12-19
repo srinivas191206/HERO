@@ -130,7 +130,12 @@ after(async () => {
   if (server) {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('Scenario A: Full Online SOS -> City Ack & Verify -> Dispatch -> Station & Officer Execution -> Resolution & Audit', async () => {

@@ -92,9 +92,16 @@ before(async () => {
 });
 
 after(async () => {
-  socketManager.stop();
+  try {
+    socketManager.stop();
+  } catch {}
   await new Promise<void>(resolve => server.close(() => resolve()));
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('Prompt 11: District RBAC, oversight aggregation, cross-city coordination, City->Dist->State escalations, analytics, governance & Socket isolation', async () => {

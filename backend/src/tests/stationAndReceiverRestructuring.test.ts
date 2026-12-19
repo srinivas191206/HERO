@@ -94,8 +94,16 @@ before(async () => {
 });
 
 after(async () => {
+  try {
+    socketManager?.stop();
+  } catch {}
   await new Promise<void>(resolve => server.close(() => resolve()));
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  try {
+    db.close();
+  } catch {}
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
 });
 
 test('Prompt 12 Part A: Station workspace A-H overview, assignment coordination, separation from incident closure, and campus label', async () => {
