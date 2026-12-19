@@ -18,6 +18,7 @@ import {
 import type { City } from '../../types';
 import { DistrictPortalService } from '../../services/district/DistrictPortalService';
 import { BroadcastPanel } from '../shared/BroadcastPanel';
+import { R2PriorityAllocationPanel } from '../city/R2PriorityAllocationPanel';
 import {
   confidenceBadgeClass,
   escalationBadgeClass,
@@ -635,6 +636,11 @@ export function DistrictLiveOperationsSection({
         </div>
       )}
       <BroadcastPanel token={token} scopeLabel="District Field Officers" refreshKey={refreshKey} />
+      <R2PriorityAllocationPanel
+        token={token}
+        districtId={districtId}
+        cityId={cityFilterId !== 'all' ? cityFilterId : undefined}
+      />
     </div>
   );
 }

@@ -47,6 +47,7 @@ import {
 } from '../../../components/city/cityStatusFormatters';
 import { CreateAssignmentModal } from '../../../components/city/dispatch/CreateAssignmentModal';
 import { AssignmentDetailDrawer } from '../../../components/city/dispatch/AssignmentDetailDrawer';
+import { R2PriorityAllocationPanel } from '../../../components/city/R2PriorityAllocationPanel';
 
 type AssignmentBoardFilter =
   | 'active'
@@ -639,6 +640,13 @@ export default function CityDispatchPage() {
           </div>
         )}
       </section>
+
+      {/* R2 Priority Scoring & 30-Incident Simulation (Advisory & Benchmark Only) */}
+      <R2PriorityAllocationPanel
+        token={token}
+        districtId={city?.districtId || authoritativeUser?.districtId}
+        cityId={city?.id || authoritativeUser?.cityId}
+      />
 
       {/* Create Assignment Modal (Explicit Confirmation Workflow) */}
       <CreateAssignmentModal

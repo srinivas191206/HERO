@@ -47,6 +47,7 @@ import { AfterActionPdfService } from '../services/incident/AfterActionPdfServic
 import { HeartbeatService } from '../services/heartbeat/HeartbeatService';
 import { DeviceService } from '../services/device/DeviceService';
 import { HeuristicRecommendationService } from '../services/recommendations/HeuristicRecommendationService';
+import { R2PriorityService } from '../services/recommendations/R2PriorityService';
 import { AuditService } from '../services/audit/AuditService';
 import { DistrictPortalError, DistrictPortalService } from '../services/district/DistrictPortalService';
 import { StationPortalError, StationPortalService } from '../services/station/StationPortalService';
@@ -7836,6 +7837,62 @@ router.get(
       return res.status(200).send(buffer);
     } catch (error) {
       return handleApiError(res, error, 'Failed to generate district after-action PDF report.');
+    }
+  }
+);
+
+// GET /api/r2/triage — Read-only R2 priority ranking, duplicate flagging (<= 200 m & 10 min), and optimal unit pairing
+router.get(
+  '/r2/triage',
+  authenticateJWT,
+  requirePermission('incidents:dispatch'),
+  (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const scope = resolveRequestScope(req);
+      const triage = R2PriorityService.triageScope(scope);
+      return res.json(triage);
+    } catch (error) {
+      return handleApiError(res, error, 'Failed to compute R2 priority triage.');
+    }
+  }
+);
+
+// POST /api/r2/simulate — 30-incident / 6-unit FCFS vs R2 allocation benchmark simulation
+router.post(
+  '/r2/simulate',
+  authenticateJWT,
+  requirePermission('incidents:dispatch'),
+  (req: AuthenticatedRequest, res: Response) => {
+    try {
+      resolveRequestScope(req);
+      const rawIncidents = req.body?.incidentCount;
+      const rawUnits = req.body?.unitCount;
+      const rawSeed = req.body?.seed;
+
+      if (
+        rawIncidents !== undefined &&
+        (!Number.isFinite(Number(rawIncidents)) || Number(rawIncidents) < 6 || Number(rawIncidents) > 120)
+      ) {
+        return res.status(400).json({ error: 'incidentCount must be a number between 6 and 120.' });
+      }
+      if (
+        rawUnits !== undefined &&
+        (!Number.isFinite(Number(rawUnits)) || Number(rawUnits) < 2 || Number(rawUnits) > 30)
+      ) {
+        return res.status(400).json({ error: 'unitCount must be a number between 2 and 30.' });
+      }
+      if (rawSeed !== undefined && !Number.isFinite(Number(rawSeed))) {
+        return res.status(400).json({ error: 'seed must be a finite number.' });
+      }
+
+      const result = R2PriorityService.runSimulation({
+        incidentCount: rawIncidents !== undefined ? Number(rawIncidents) : 30,
+        unitCount: rawUnits !== undefined ? Number(rawUnits) : 6,
+        seed: rawSeed !== undefined ? Number(rawSeed) : 42
+      });
+      return res.json(result);
+    } catch (error) {
+      return handleApiError(res, error, 'Failed to run R2 allocation simulation.');
     }
   }
 );
