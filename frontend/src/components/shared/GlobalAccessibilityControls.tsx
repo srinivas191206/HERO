@@ -63,7 +63,7 @@ export function GlobalAccessibilityControls() {
             type="button"
             onClick={() => setLanguage(opt.code)}
             aria-pressed={language === opt.code}
-            aria-label={`Switch language to ${opt.label}`}
+            aria-label={`${opt.short} — ${opt.label}`}
             title={opt.label}
             className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
               language === opt.code
