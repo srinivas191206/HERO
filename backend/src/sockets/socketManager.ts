@@ -483,6 +483,35 @@ export class SocketManager {
 
           CloudSyncService.enqueue('message', msg.id, districtId, payload);
 
+          // Seed per-device receipts when a broadcast is sent over Socket.IO (parity with REST POST /api/messages)
+          if (msg.isBroadcast) {
+            try {
+              const officerConds = ["role = 'officer'", 'district_id = ?', 'COALESCE(account_active, 1) = 1'];
+              const officerParams: any[] = [districtId];
+              if (targetStationId) {
+                officerConds.push('police_station_id = ?');
+                officerParams.push(targetStationId);
+              } else if (targetCityId && isCityRole(role)) {
+                officerConds.push('city_id = ?');
+                officerParams.push(targetCityId);
+              }
+              const scopedOfficers = db
+                .prepare(`SELECT id FROM users WHERE ${officerConds.join(' AND ')}`)
+                .all(...officerParams) as Array<{ id: string }>;
+              const insReceipt = db.prepare(`
+                INSERT OR IGNORE INTO message_receipts (message_id, user_id, delivery_status, delivered_at, updated_at)
+                VALUES (?, ?, 'delivered', ?, ?)
+              `);
+              for (const off of scopedOfficers) {
+                if (this.userSockets.has(off.id)) {
+                  insReceipt.run(msg.id, off.id, timestamp, timestamp);
+                }
+              }
+            } catch {
+              // Non-fatal receipt seeding
+            }
+          }
+
           const msgRooms: string[] = [this.districtDispatchersRoom(districtId)];
           let excludeSender = false;
           if (msg.isBroadcast) {

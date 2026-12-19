@@ -23,6 +23,7 @@ export interface AfterActionReportOptions {
   scopeTitle: string;
   districtId: string;
   cityId?: string | null;
+  policeStationId?: string | null;
   fromTs?: number;
   toTs?: number;
   generatedByName: string;
@@ -124,6 +125,10 @@ export class AfterActionPdfService {
     if (opts.cityId) {
       conds.push('(i.city_id = ? OR ps.city_id = ?)');
       params.push(opts.cityId, opts.cityId);
+    }
+    if (opts.policeStationId) {
+      conds.push('i.police_station_id = ?');
+      params.push(opts.policeStationId);
     }
     if (opts.fromTs && Number.isFinite(opts.fromTs)) {
       conds.push('i.timestamp >= ?');

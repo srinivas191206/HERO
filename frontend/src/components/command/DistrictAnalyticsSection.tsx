@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Download, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { useI18n } from '../../context/I18nContext';
 import type { City } from '../../types';
 import {
   DistrictAnalyticsResponse,
@@ -31,6 +32,7 @@ export function DistrictAnalyticsSection({
   cities,
   refreshKey = 0
 }: DistrictAnalyticsSectionProps) {
+  const { t } = useI18n();
   const [cityFilterId, setCityFilterId] = useState<string>('all');
   const [urgency, setUrgency] = useState<string>('all');
   const [fromDate, setFromDate] = useState<string>('');
@@ -178,7 +180,7 @@ export function DistrictAnalyticsSection({
               className="px-3 py-1.5 rounded-xl bg-[#0B2A5B] hover:bg-[#1557A6] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <FileText className="w-3.5 h-3.5" />
-              {exporting ? 'Generating...' : 'After-Action PDF'}
+              {exporting ? 'Generating...' : t.common.afterActionPdf}
             </button>
             <button
               type="button"

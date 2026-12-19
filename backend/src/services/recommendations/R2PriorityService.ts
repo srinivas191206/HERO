@@ -440,11 +440,13 @@ export class R2PriorityService {
     const offRows = db
       .prepare(
         `SELECT u.id, u.name, u.police_station_id as policeStationId,
+                t.name as teamName, t.description as teamDesc,
                 ps.lat as stationLat, ps.lng as stationLng,
                 (SELECT COUNT(*) FROM dispatch_assignments da
                  WHERE da.assignee_id = u.id AND da.assignee_type = 'officer'
                    AND da.status IN ('pending', 'assigned', 'acknowledged', 'en_route', 'on_scene')) as activeCount
          FROM users u
+         LEFT JOIN teams t ON u.team_id = t.id
          LEFT JOIN police_stations ps ON u.police_station_id = ps.id
          WHERE ${offConds.join(' AND ')}
          LIMIT 50`
@@ -453,10 +455,22 @@ export class R2PriorityService {
       id: string;
       name: string;
       policeStationId: string | null;
+      teamName?: string | null;
+      teamDesc?: string | null;
       stationLat: number | null;
       stationLng: number | null;
       activeCount: number;
     }>;
+
+    const inferUnitType = (row: { name: string; teamName?: string | null; teamDesc?: string | null }): string => {
+      const text = `${row.name || ''} ${row.teamName || ''} ${row.teamDesc || ''}`.toLowerCase();
+      if (text.includes('fire')) return 'fire';
+      if (text.includes('ambul') || text.includes('medic') || text.includes('ems')) return 'ambulance';
+      if (text.includes('rescue') || text.includes('disaster') || text.includes('ndrf') || text.includes('sdrf')) return 'rescue';
+      if (text.includes('traffic') || text.includes('patrol')) return 'patrol';
+      // Multi-purpose police field unit — eligible for all incident categories
+      return 'general';
+    };
 
     const units: R2UnitInput[] = [];
     for (const off of offRows) {
@@ -469,7 +483,7 @@ export class R2PriorityService {
       if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) {
         continue;
       }
-      units.push({ id: off.id, name: off.name, unitType: 'patrol', lat, lng });
+      units.push({ id: off.id, name: off.name, unitType: inferUnitType(off), lat, lng });
     }
 
     const proposedAssignments = solveOptimalAssignment(units, scoredIncidents);

@@ -188,6 +188,7 @@ public class HeroNearbyPeerPlugin extends Plugin {
                     if (e.getMessage() != null && e.getMessage().contains("ALREADY_ADVERTISING")) {
                         isAdvertising = true;
                     } else {
+                        isAdvertising = false;
                         lastError = "Advertising error: " + e.getMessage();
                     }
                     emitStatusChanged();
@@ -207,13 +208,12 @@ public class HeroNearbyPeerPlugin extends Plugin {
                     if (e.getMessage() != null && e.getMessage().contains("ALREADY_DISCOVERING")) {
                         isDiscovering = true;
                     } else {
+                        isDiscovering = false;
                         lastError = "Discovery error: " + e.getMessage();
                     }
                     emitStatusChanged();
                 });
 
-        isAdvertising = true;
-        isDiscovering = true;
         call.resolve(buildStatusObject());
     }
 
@@ -282,17 +282,21 @@ public class HeroNearbyPeerPlugin extends Plugin {
 
     private void sendJsonToEndpoints(List<String> endpointIds, String payloadJson) {
         if (connectionsClient == null || endpointIds.isEmpty()) return;
-        if (payloadJson.length() <= CHUNK_CHAR_LIMIT) {
-            Payload payload = Payload.fromBytes(payloadJson.getBytes(StandardCharsets.UTF_8));
+        byte[] utf8Bytes = payloadJson.getBytes(StandardCharsets.UTF_8);
+        // Check UTF-8 byte length (Nearby Connections MAX_BYTES_DATA_SIZE is 32 KB; Telugu/Hindi use ~3 bytes/char)
+        if (utf8Bytes.length <= 24000) {
+            Payload payload = Payload.fromBytes(utf8Bytes);
             connectionsClient.sendPayload(endpointIds, payload);
             return;
         }
 
+        // Use smaller char limit when chunking so UTF-8 Telugu/Hindi frames stay safely under 32 KB
+        int safeChunkChars = 7500;
         String chunkId = UUID.randomUUID().toString();
-        int total = (int) Math.ceil((double) payloadJson.length() / CHUNK_CHAR_LIMIT);
+        int total = (int) Math.ceil((double) payloadJson.length() / safeChunkChars);
         for (int i = 0; i < total; i++) {
-            int start = i * CHUNK_CHAR_LIMIT;
-            int end = Math.min(payloadJson.length(), start + CHUNK_CHAR_LIMIT);
+            int start = i * safeChunkChars;
+            int end = Math.min(payloadJson.length(), start + safeChunkChars);
             String part = payloadJson.substring(start, end);
             try {
                 JSONObject frame = new JSONObject();

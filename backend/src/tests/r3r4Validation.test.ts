@@ -162,6 +162,21 @@ test('R3.4: After-Action Report PDF endpoints generate valid PDF-1.4 with respon
   assert.equal(distPdf.status, 200);
   assert.match(distPdf.headers.get('content-type') || '', /application\/pdf/);
 
+  // Station PDF blocks officers (403) and succeeds for authorized commanders (200 PDF-1.4)
+  const stDenyRes = await fetch(`${baseUrl}/api/station/reports/after-action.pdf?policeStationId=ps_kkd_one_town`, {
+    headers: { Authorization: `Bearer ${off1Token}` }
+  });
+  assert.equal(stDenyRes.status, 403);
+
+  const stPdf = await fetch(`${baseUrl}/api/station/reports/after-action.pdf?policeStationId=ps_kkd_one_town`, {
+    headers: { Authorization: `Bearer ${cityToken}` }
+  });
+  assert.equal(stPdf.status, 200);
+  assert.match(stPdf.headers.get('content-type') || '', /application\/pdf/);
+  const stText = Buffer.from(await stPdf.arrayBuffer()).toString('utf8');
+  assert.ok(stText.startsWith('%PDF-1.4'));
+  assert.ok(stText.includes('INC-R34-001'));
+
   // Audit log records PDF export and broadcast
   const auditRes = await fetch(`${baseUrl}/api/state/audit-logs`, {
     headers: { Authorization: `Bearer ${adminToken}` }
