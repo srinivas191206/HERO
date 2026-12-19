@@ -647,14 +647,16 @@ export default function ReceiverConsolePage() {
                   <Radio className="w-4 h-4 text-rose-600" />
                   <h2 className="text-sm font-extrabold text-slate-900">{rt.liveSosAlerts}</h2>
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <div className="flex items-center gap-2 text-[11px] text-slate-600">
                   <span>Last updated: {lastUpdatedLabel}</span>
                   <button
                     type="button"
                     onClick={() => void refreshAll()}
+                    aria-label="Refresh SOS alerts"
+                    title="Refresh SOS alerts"
                     className="p-1 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -727,7 +729,7 @@ export default function ReceiverConsolePage() {
                       <p className="text-[11px] text-slate-600 truncate">
                         {a.messageBody || `Trigger: ${a.trigger}`}
                       </p>
-                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                      <div className="flex items-center justify-between text-[10px] text-slate-600">
                         <span className="inline-flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           {new Date(a.lastUpdatedAt || a.firstSeenAt).toLocaleString()}

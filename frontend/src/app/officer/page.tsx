@@ -1149,21 +1149,21 @@ export default function OfficerDashboard() {
       </div>
 
       {/* MAIN PREMIUM APP HEADER */}
-      <header className="bg-white border-b border-slate-100 px-6 py-4 flex justify-between items-center shadow-sm z-10">
-        <div className="flex items-center gap-3">
-          <div>
-            <h1 className="text-sm font-black text-slate-900 tracking-tight leading-none uppercase">
+      <header className="bg-white border-b border-slate-100 px-3 sm:px-6 py-3 sm:py-4 flex justify-between items-center gap-2 shadow-sm z-10">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="min-w-0">
+            <h1 className="text-sm font-black text-slate-900 tracking-tight leading-tight uppercase truncate">
               Officer {user.name.split(' ')[1] || user.name}
             </h1>
-            <span className="text-[9px] text-slate-400 font-mono mt-1.5 block uppercase tracking-wider font-extrabold">
-              Badge: {user.badgeNumber} • {user.policeStationName ? `${user.policeStationName} PS` : user.districtName || 'District Hub'} ({user.teamId || 'HQ'})
+            <span className="text-[9px] text-slate-600 font-mono mt-1 block uppercase tracking-wider font-bold truncate">
+              {user.badgeNumber} • {user.policeStationName ? `${user.policeStationName} PS` : user.districtName || 'District Hub'} ({user.teamId || 'HQ'})
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <StatusBadge status={officerStatus} />
-          <div className="bg-sky-500 text-white p-2 rounded-xl shadow-[0_4px_12px_rgba(14,165,233,0.25)] ml-1 border border-sky-400">
+          <div className="bg-sky-500 text-white p-2 rounded-xl shadow-[0_4px_12px_rgba(14,165,233,0.25)] border border-sky-400">
             <RadioTower className="w-4 h-4 animate-pulse" />
           </div>
           <button
@@ -1386,30 +1386,30 @@ export default function OfficerDashboard() {
             </div>
 
             {/* Compact Telemetry Stats */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
+              <div className="col-span-2 sm:col-span-1 bg-white border border-slate-100 rounded-2xl p-3 sm:p-3.5 shadow-sm flex items-center gap-2.5 min-w-0 overflow-hidden">
                 <Compass className="w-5 h-5 text-sky-600 flex-shrink-0" />
-                <div>
-                  <span className="text-[8px] text-slate-400 font-bold block font-sans">GPS COORDS</span>
-                  <span className="text-slate-800 font-extrabold text-[10px] tracking-tight block font-mono">
+                <div className="min-w-0">
+                  <span className="text-[9px] text-slate-500 font-bold block font-sans">GPS COORDS</span>
+                  <span className="text-slate-800 font-extrabold text-[11px] sm:text-[10px] tracking-tight block font-mono truncate">
                     {currentLocation ? `${currentLocation.lat.toFixed(4)}, ${currentLocation.lng.toFixed(4)}` : 'SCANNING...'}
                   </span>
                 </div>
               </div>
-              <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="bg-white border border-slate-100 rounded-2xl p-3 sm:p-3.5 shadow-sm flex items-center gap-2.5 min-w-0 overflow-hidden">
                 <HardDrive className="w-5 h-5 text-sky-600 flex-shrink-0" />
-                <div>
-                  <span className="text-[8px] text-slate-400 font-bold block font-sans">SYNC QUEUE</span>
-                  <span className="text-sky-700 font-extrabold block text-[10px] font-mono">
+                <div className="min-w-0">
+                  <span className="text-[9px] text-slate-500 font-bold block font-sans">SYNC QUEUE</span>
+                  <span className="text-sky-700 font-extrabold block text-[10px] font-mono truncate">
                     {queueSize} PENDING
                   </span>
                 </div>
               </div>
-              <div className="bg-white border border-slate-100 rounded-2xl p-3.5 shadow-sm flex items-center gap-3">
+              <div className="bg-white border border-slate-100 rounded-2xl p-3 sm:p-3.5 shadow-sm flex items-center gap-2.5 min-w-0 overflow-hidden">
                 <Users className="w-5 h-5 text-sky-600 flex-shrink-0" />
-                <div>
-                  <span className="text-[8px] text-slate-400 font-bold block font-sans">PEERS</span>
-                  <span className="text-emerald-700 font-extrabold block text-[10px] font-mono">
+                <div className="min-w-0">
+                  <span className="text-[9px] text-slate-500 font-bold block font-sans">PEERS</span>
+                  <span className="text-emerald-700 font-extrabold block text-[10px] font-mono truncate">
                     {peers.length} ONLINE
                   </span>
                 </div>

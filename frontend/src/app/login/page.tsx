@@ -695,7 +695,7 @@ export default function LoginPage() {
                   />
                   <div className="min-w-0 pr-4">
                     <div className="text-[11px] sm:text-xs font-bold leading-snug break-words">{t.districtNode}</div>
-                    <div className="text-[9.5px] sm:text-[10px] opacity-80 leading-snug mt-0.5 break-words">
+                    <div className="text-[9.5px] sm:text-[10px] leading-snug mt-0.5 break-words">
                       {t.districtSub}
                     </div>
                   </div>
@@ -733,7 +733,7 @@ export default function LoginPage() {
                   />
                   <div className="min-w-0 pr-4">
                     <div className="text-[11px] sm:text-xs font-bold leading-snug break-words">{t.stateCloud}</div>
-                    <div className="text-[9.5px] sm:text-[10px] opacity-80 leading-snug mt-0.5 break-words">
+                    <div className="text-[9.5px] sm:text-[10px] leading-snug mt-0.5 break-words">
                       {t.stateSub}
                     </div>
                   </div>

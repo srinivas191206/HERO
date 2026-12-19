@@ -25,6 +25,7 @@ export function GlobalAccessibilityControls() {
   } = useI18n();
 
   const [stepIdx, setStepIdx] = useState(0);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   useEffect(() => {
     if (isOnboardingOpen) {
@@ -42,66 +43,105 @@ export function GlobalAccessibilityControls() {
   }, [isOnboardingOpen, completeOnboarding]);
 
   const pathname = usePathname();
-  const hasBottomNav = pathname === '/officer' || pathname?.startsWith('/officer/');
+  const hasBottomNav =
+    pathname === '/officer' ||
+    pathname?.startsWith('/officer/') ||
+    pathname === '/receiver' ||
+    pathname?.startsWith('/receiver/');
+  const currentLangOpt = LANG_OPTIONS.find((opt) => opt.code === language) || LANG_OPTIONS[0];
   const currentStep = t.onboardingSteps[stepIdx] || t.onboardingSteps[0];
   const isLast = stepIdx >= t.onboardingSteps.length - 1;
 
   return (
     <>
-      {/* Compact 360px-safe global Language + TTS + Replay Onboarding bar */}
+      {/* 360px-safe global Language + TTS + Replay Onboarding bar:
+          collapsed pill by default on mobile so it never covers bottom nav/SOS/cards; expanded toolbar on desktop */}
       <div
         role="region"
         aria-label="Language, voice assistance, and onboarding guide"
         className={`print:hidden fixed ${
-          hasBottomNav ? 'bottom-[84px]' : 'bottom-3'
-        } sm:bottom-3 right-2 sm:right-3 z-50 flex items-center justify-end gap-0.5 sm:gap-1 rounded-full bg-slate-900/95 text-white px-1.5 sm:px-2 py-0.5 sm:py-1 shadow-lg border border-slate-700/80 backdrop-blur max-w-[calc(100vw-16px)]`}
+          hasBottomNav ? 'bottom-[78px]' : 'bottom-2.5'
+        } sm:bottom-3 right-2 sm:right-3 z-40 flex items-center justify-end max-w-[calc(100vw-16px)]`}
       >
-        <Globe className="w-3.5 h-3.5 text-sky-400 hidden sm:inline ml-0.5" aria-hidden="true" />
-        {LANG_OPTIONS.map((opt) => (
+        {/* Mobile collapsed trigger pill */}
+        {!mobileExpanded && (
           <button
-            key={opt.code}
             type="button"
-            onClick={() => setLanguage(opt.code)}
-            aria-pressed={language === opt.code}
-            aria-label={`${opt.short} — ${opt.label}`}
-            title={opt.label}
-            className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-              language === opt.code
-                ? 'bg-sky-500 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            onClick={() => setMobileExpanded(true)}
+            aria-expanded={false}
+            aria-label={`${currentLangOpt.short} — open language, voice, and guide controls`}
+            className="sm:hidden inline-flex items-center gap-1 rounded-full bg-slate-900/95 text-white px-2.5 py-1.5 shadow-lg border border-slate-700/80 backdrop-blur text-[11px] font-bold cursor-pointer"
+          >
+            <Globe className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+            <span>{currentLangOpt.short}</span>
+          </button>
+        )}
+
+        {/* Full bar: always visible on sm+, toggleable on mobile */}
+        <div
+          className={`${
+            mobileExpanded ? 'flex' : 'hidden sm:flex'
+          } items-center justify-end gap-0.5 sm:gap-1 rounded-full bg-slate-900/95 text-white px-1.5 sm:px-2 py-0.5 sm:py-1 shadow-lg border border-slate-700/80 backdrop-blur max-w-[calc(100vw-16px)]`}
+        >
+          <Globe className="w-3.5 h-3.5 text-sky-400 hidden sm:inline ml-0.5" aria-hidden="true" />
+          {LANG_OPTIONS.map((opt) => (
+            <button
+              key={opt.code}
+              type="button"
+              onClick={() => setLanguage(opt.code)}
+              aria-pressed={language === opt.code}
+              aria-label={`${opt.short} — ${opt.label}`}
+              title={opt.label}
+              className={`px-2 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                language === opt.code
+                  ? 'bg-sky-500 text-white'
+                  : 'text-slate-200 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              {opt.short}
+            </button>
+          ))}
+
+          <span className="h-4 w-px bg-slate-700 mx-0.5" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => (isSpeaking ? stopSpeaking() : speak(t.alertSummaryDefault))}
+            aria-label={isSpeaking ? t.stopLabel : t.speakLabel}
+            title={isSpeaking ? t.stopLabel : t.speakLabel}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+              isSpeaking
+                ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                : 'bg-emerald-700 hover:bg-emerald-600 text-white'
             }`}
           >
-            {opt.short}
+            {isSpeaking ? <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> : <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />}
+            <span className="hidden sm:inline">{isSpeaking ? t.stopLabel : t.speakLabel}</span>
           </button>
-        ))}
 
-        <span className="h-4 w-px bg-slate-700 mx-0.5" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => {
+              setMobileExpanded(false);
+              openOnboarding();
+            }}
+            aria-label={t.tourLabel}
+            title={t.tourLabel}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+            <span className="hidden sm:inline">{t.tourLabel}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => (isSpeaking ? stopSpeaking() : speak(t.alertSummaryDefault))}
-          aria-label={isSpeaking ? t.stopLabel : t.speakLabel}
-          title={isSpeaking ? t.stopLabel : t.speakLabel}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-            isSpeaking
-              ? 'bg-rose-600 hover:bg-rose-500 text-white'
-              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-          }`}
-        >
-          {isSpeaking ? <VolumeX className="w-3.5 h-3.5" aria-hidden="true" /> : <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />}
-          <span className="hidden xs:inline sm:inline">{isSpeaking ? t.stopLabel : t.speakLabel}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={openOnboarding}
-          aria-label={t.tourLabel}
-          title={t.tourLabel}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold cursor-pointer"
-        >
-          <HelpCircle className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-          <span className="hidden sm:inline">{t.tourLabel}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setMobileExpanded(false)}
+            aria-label="Collapse language and voice controls"
+            className="sm:hidden p-1 rounded-full text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* First-run / Replayable 5-step Onboarding Modal */}
