@@ -292,6 +292,7 @@ export class StatePortalService {
     escalationId: string,
     signal?: AbortSignal
   ): Promise<EscalationDetailResponse> {
+    if (shouldUseStateCloud()) return StateCloudService.fetchEscalationDetail(token, escalationId);
     return fetchJson<EscalationDetailResponse>(
       `${getStateBackendUrl()}/api/escalations/${encodeURIComponent(escalationId)}`,
       token,
@@ -313,6 +314,7 @@ export class StatePortalService {
       | 'close',
     payload?: { responseText?: string; infoRequest?: string }
   ): Promise<{ success: boolean; escalation: IncidentEscalationRecord }> {
+    if (shouldUseStateCloud()) return StateCloudService.respondToEscalation(token, escalationId, action, payload);
     return fetchJson(`${getStateBackendUrl()}/api/escalations/${encodeURIComponent(escalationId)}/respond`, token, {
       method: 'POST',
       body: JSON.stringify({ action, ...(payload || {}) })
@@ -367,6 +369,7 @@ export class StatePortalService {
     userId: string,
     patch: { name?: string; role?: UserRole; accountActive?: boolean }
   ): Promise<{ success: boolean }> {
+    if (shouldUseStateCloud()) return StateCloudService.updateStateUser(token, userId, patch);
     return fetchJson(`${getStateBackendUrl()}/api/state/users/${encodeURIComponent(userId)}`, token, {
       method: 'PATCH',
       body: JSON.stringify(patch)

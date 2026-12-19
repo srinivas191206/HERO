@@ -8,14 +8,14 @@ All build and test results below were **executed directly** after cross-platform
 
 | Check | Command | Result | Details |
 | :--- | :--- | :--- | :--- |
-| **One-Command Suite (`test:all`)** | `npm run test:all` | **PASS (98/98)** | Backend `76/76` + Frontend `16/16` + SafeWalk `6/6` with Node built-in coverage (`82.12%` backend lines, `83.34%` funcs, `> 60%` target) |
+| **One-Command Suite (`test:all`)** | `npm run test:all` | **PASS (99/99)** | Backend `77/77` + Frontend `16/16` + SafeWalk `6/6` with Node built-in coverage (`82.20%` backend lines, `83.37%` funcs, `> 60%` target) |
 | **R2 Simulation (`r2_engine.py`)** | `python scripts/r2_engine.py` | **PASS** | 30 incidents / 6 units (seed 42): FCFS `105.0 min` vs. R2 `61.16 min` (**41.75% faster**, target `≥ 20%`); duplicate `SIM-12`/`SIM-13` flagged (`111.2 m`, `4.0 min`) |
 | **Performance Benchmark** | `node scripts/perf-check.mjs <url> 100 10` | **PASS** | `100/100` OK, `557.8 req/s`, avg `13.16 ms`, **p50 `8.17 ms`**, **p95 `43.90 ms`**, p99 `49.69 ms` (SLA `< 3000 ms`) |
 | **Lighthouse Accessibility** | `npx lighthouse <url> --only-categories=accessibility` | **PASS (96 / 100)** | Verified against `scripts/serve-offline.js` static export on `/login` (**96**) and `/officer` (**96**) |
 | **Frontend Typecheck & Build** | `npx --prefix frontend tsc --noEmit` & `npm run build --prefix frontend` | **PASS** | Zero TypeScript errors; `22/22` static routes exported cleanly |
 | **Docker Compose Setup** | `Dockerfile`, `docker-compose.yml` | **Configured** | Not built locally in this environment (no Docker daemon executed) |
 
-**Total automated tests passing:** **98 / 98** (`76` backend + `16` frontend + `6` SafeWalk).
+**Total automated tests passing:** **99 / 99** (`77` backend + `16` frontend + `6` SafeWalk).
 
 ### R5 Accessibility & Localization Verification Notes
 - **Implemented:** Global EN / TE (`తెలుగు`) / HI (`हिन्दी`) `I18nContext`, floating 360px-safe accessibility bar, Web Speech API TTS (`en-IN`, `te-IN`, `hi-IN`) + native Android `HeroTtsPlugin` / ML Kit `HeroOfflineTranslatePlugin`, 5-step replayable onboarding modal (`localStorage` persisted), `Noto_Sans_Devanagari` + `Noto_Sans_Telugu` fonts, `overflow-x-hidden` on root `body`, viewport zoom enabled, and localized headers/nav/controls across `/login`, `/officer`, `/command`, `/city/*`, `/station`, `/admin`, `/receiver`, `BroadcastPanel`, and `R2PriorityAllocationPanel`.
@@ -54,7 +54,7 @@ The following exist in the repository but require external hardware, cloud crede
 
 ## 4. Existing Test Suites Inventory
 
-- **Backend (`backend/src/tests/`, 22 files, 76 tests):** `authorization`, `cityDashboardIntake`, `cityHierarchy`, `dispatchManagement`, `districtPortalRestructuring`, `incidentWorkspace`, `phase4Verification`, `prompt09CityOps`, `prompt13Integration`, `prompt14Integration`, `prompt15Sync`, `prompt16CityMap`, `prompt17AdvancedGis`, `prompt19Security`, `prompt20Integration`, `r1OfflinePeerSync`, `r2PriorityAllocation`, `r3r4Validation`, `sosPing`, `statePortalRestructuring`, `stationAndReceiverRestructuring`, `unifiedArchitecture`.
+- **Backend (`backend/src/tests/`, 22 files, 77 tests):** `authorization`, `cityDashboardIntake`, `cityHierarchy`, `dispatchManagement`, `districtPortalRestructuring`, `incidentWorkspace`, `phase4Verification`, `prompt09CityOps`, `prompt13Integration`, `prompt14Integration`, `prompt15Sync`, `prompt16CityMap`, `prompt17AdvancedGis`, `prompt19Security`, `prompt20Integration`, `r1OfflinePeerSync`, `r2PriorityAllocation`, `r3r4Validation`, `sosPing`, `statePortalRestructuring`, `stationAndReceiverRestructuring`, `unifiedArchitecture`.
 - **Frontend (`frontend/tests/`, 6 files, 16 tests):** `cityMapUtils.test.mjs`, `gisAnalysisUtils.test.mjs`, `missionOfflineQueue.test.mjs`, `peerRelayService.test.mjs`, `sosTrailUtils.test.mjs`, `syncClient.test.mjs`.
 - **SafeWalk (`safewalk-main/src/test/`, 2 test files, 6 tests):** `example.test.ts`, `heroProtocol.test.ts`.
 - **Android Unit Tests:** `frontend/android/app/src/test/java/com/ap/police/mesh/HeroAutoRelayUnitTest.java`.

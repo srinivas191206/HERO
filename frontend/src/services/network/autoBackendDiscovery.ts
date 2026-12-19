@@ -48,12 +48,22 @@ export function getCandidateBackendUrls(): string[] {
     }
   }
 
-  // 4. Wi-Fi LAN fallback (so phones on the same Wi-Fi auto-connect without typing IP)
-  if (DEFAULT_LAN_FALLBACK_HOST) {
-    pushUnique(`http://${DEFAULT_LAN_FALLBACK_HOST}:5001`);
-  }
-  for (const ip of EXTRA_LAN_CANDIDATES) {
-    pushUnique(`http://${ip}:5001`);
+  // 4. Wi-Fi LAN fallback only on local/native/private-LAN origins (skip hardcoded LAN probes on public HTTPS cloud)
+  const isPublicHttps =
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
+
+  if (process.env.NEXT_PUBLIC_DEV_LAN_IP) {
+    pushUnique(`http://${process.env.NEXT_PUBLIC_DEV_LAN_IP}:5001`);
+  } else if (!isPublicHttps) {
+    if (DEFAULT_LAN_FALLBACK_HOST) {
+      pushUnique(`http://${DEFAULT_LAN_FALLBACK_HOST}:5001`);
+    }
+    for (const ip of EXTRA_LAN_CANDIDATES) {
+      pushUnique(`http://${ip}:5001`);
+    }
   }
 
   return candidates;

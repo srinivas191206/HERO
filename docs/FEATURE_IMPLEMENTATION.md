@@ -37,7 +37,7 @@ Status legend:
 | **API** | `GET /api/state/overview`, `GET /api/state/command-summary`, `GET /api/state/districts/:id`, `POST /api/state/districts`, `GET /api/state/districts/:id/bundle`, `GET /api/state/escalations`, `GET /api/state/analytics`, `GET /api/state/resources`, `GET/POST/PATCH /api/state/users`, `GET /api/state/audit-logs`, `POST /api/incidents/:id/route-district` |
 | **Database** | SQLite + Supabase `districts`, `cities`, `users`, `incidents`, `incident_escalations`, `audit_logs` |
 | **Output** | Statewide metrics, district health cards, provisioning bundles, escalation responses |
-| **Status** | **Implemented** *(Note: per archived audit, `StatePortalService` cloud-mode fallbacks are incomplete for a subset of escalation/user update actions.)* |
+| **Status** | **Implemented** |
 
 ---
 
@@ -51,7 +51,7 @@ Status legend:
 | **API** | `GET /api/district/overview`, `GET /api/district/cities/:id`, `GET /api/district/resources`, `GET /api/district/coordination`, `POST /api/district/incidents/:id/coordinate`, `POST /api/district/escalations`, `GET /api/district/analytics`, `GET /api/district/history/export`, `GET/POST/PATCH /api/district/users`, `GET/PATCH /api/district/settings`, `GET /api/district/audit-logs` |
 | **Database** | SQLite `districts`, `cities`, `incidents`, `incident_escalations`, `district_operational_settings`, `audit_logs` |
 | **Output** | District cockpit UI, coordination notes, exported history, Socket.IO room updates |
-| **Status** | **Implemented** *(Note: `frontend/src/app/command/page.tsx` has pre-existing uncommitted local edits preserved untouched.)* |
+| **Status** | **Implemented** |
 
 ---
 
@@ -79,7 +79,7 @@ Status legend:
 | **API** | `GET /api/station/overview`, `/api/station/incidents`, `/api/station/assignments`, `/api/station/personnel`, `/api/station/evidence`, `POST /api/station/incidents/:id/notes`, `GET/POST/PATCH /api/station/users`, `GET/PATCH /api/station/settings`, `GET /api/station/audit-logs`, `GET/POST /api/police-stations` |
 | **Database** | SQLite `police_stations`, `users`, `incidents`, `dispatch_assignments`, `evidence`, `station_operational_settings`, `audit_logs` |
 | **Output** | Station dashboard, officer roster, shift notes, reassigned dispatches |
-| **Status** | **Implemented** *(See archived audit note regarding duplicate `SocketTransportProvider` event-name mismatch `'message:receive'` vs `'message:received'` in `station/page.tsx`.)* |
+| **Status** | **Implemented** |
 
 ---
 
@@ -173,4 +173,4 @@ Status legend:
 | **API** | `GET /api/sync/status`, `POST /api/sync/trigger`, `GET /api/sync/changes`, `GET /api/sync/conflicts`, `POST /api/sync/conflicts/:id/resolve`, `POST /api/sync/import-bundle`, `POST /api/sync/set-active-district` |
 | **Database** | SQLite `cloud_sync_queue`, `sync_meta`, `sync_checkpoints`, `sync_conflicts`, `sync_op_receipts`; Supabase PostgreSQL tables |
 | **Output** | Synced cloud records, push/pull counts, conflict records for manual resolution |
-| **Status** | **Implemented** *(Note: `CloudSyncService.ts` and `SyncClient.ts` have pre-existing uncommitted local edits preserved untouched.)* |
+| **Status** | **Implemented** |

@@ -1,6 +1,7 @@
 import type { City, DistrictSummary, IncidentEscalationRecord, UserRole } from '../../types';
 import { SupabaseSessionExpiredError, SupabaseStateClient } from '../cloud/SupabaseStateClient';
 import type {
+  EscalationDetailResponse,
   StateAnalyticsResponse,
   StateAuditLogsResponse,
   StateCommandSummaryResponse,
@@ -56,6 +57,34 @@ async function sbGet<T = any>(path: string, accessToken: string): Promise<T[]> {
   if (!res.ok) return [];
   const data = await res.json().catch(() => []);
   return Array.isArray(data) ? data : [];
+}
+
+async function sbPatch(path: string, accessToken: string, body: Record<string, unknown>): Promise<boolean> {
+  let tok = accessToken;
+  if (SupabaseStateClient.isJwtExpired(tok)) {
+    const refreshed = await SupabaseStateClient.refreshSession();
+    if (!refreshed) throw new SupabaseSessionExpiredError();
+    tok = refreshed;
+  }
+  const doPatch = (bearer: string) =>
+    fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${bearer}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify(body)
+    });
+
+  let res = await doPatch(tok);
+  if (res.status === 401) {
+    const refreshed = await SupabaseStateClient.refreshSession();
+    if (refreshed) res = await doPatch(refreshed);
+  }
+  if (res.status === 401) throw new SupabaseSessionExpiredError();
+  return res.ok;
 }
 
 function isIncidentResolved(inc: any): boolean {
@@ -711,5 +740,117 @@ export class StateCloudService {
       items: items as StateAuditLogsResponse['items'],
       immutable: true
     };
+  }
+
+  static async fetchEscalationDetail(
+    accessToken: string,
+    escalationId: string
+  ): Promise<EscalationDetailResponse> {
+    const incidentId = escalationId.startsWith('esc_') ? escalationId.slice(4) : escalationId;
+    const [incRows, timelineRows] = await Promise.all([
+      sbGet(`incidents?id=eq.${encodeURIComponent(incidentId)}&select=*&limit=1`, accessToken),
+      sbGet(`incident_timeline?incident_id=eq.${encodeURIComponent(incidentId)}&select=*&order=occurred_at.desc`, accessToken)
+    ]);
+    const inc = incRows[0] || null;
+    const distRows = inc?.district_id
+      ? await sbGet(`districts?id=eq.${encodeURIComponent(inc.district_id)}&select=id,code,name&limit=1`, accessToken)
+      : [];
+    const dist = distRows[0] || null;
+    const resolved = inc ? isIncidentResolved(inc) : false;
+
+    const mappedIncident = inc
+      ? ({
+          id: inc.id,
+          referenceNumber: inc.reference_number ?? inc.id,
+          title: inc.title,
+          description: inc.description ?? '',
+          category: inc.category ?? 'sos',
+          priority: mapIncidentPriority(inc),
+          status: inc.status,
+          lifecycleState: inc.lifecycle_state ?? 'received',
+          urgency: inc.urgency ?? 'critical',
+          confidence: inc.confidence ?? 'unverified',
+          districtId: inc.district_id,
+          cityId: inc.city_id ?? null,
+          policeStationId: inc.police_station_id ?? null,
+          locationLat: inc.location_lat ?? null,
+          locationLng: inc.location_lng ?? null,
+          reporterId: inc.reporter_id ?? 'citizen',
+          timestamp: Number(inc.timestamp || Date.now()),
+          timeline: []
+        } as unknown as EscalationDetailResponse['incident'])
+      : null;
+
+    const escalation = {
+      id: escalationId,
+      incidentId,
+      districtId: inc?.district_id || 'STATE',
+      cityId: inc?.city_id ?? null,
+      policeStationId: inc?.police_station_id ?? null,
+      authorityLevel: 'state',
+      sourceLevel: 'city',
+      targetLevel: 'state',
+      category: inc?.category || 'sos_escalation',
+      reason: inc?.title || 'State-level SOS escalation',
+      status: resolved ? 'resolved' : 'submitted',
+      requestedBy: inc?.reporter_id || 'SafeWalk / Receiver',
+      requestedAt: Number(inc?.escalated_at || inc?.timestamp || Date.now()),
+      createdAt: Number(inc?.escalated_at || inc?.timestamp || Date.now()),
+      updatedAt: Number(inc?.updated_at || inc?.timestamp || Date.now()),
+      districtName: dist?.name ?? inc?.district_id ?? null,
+      districtCode: dist?.code ?? null
+    } as unknown as EscalationDetailResponse['escalation'];
+
+    const mappedTimeline = timelineRows.map((tl: any) => ({
+      id: tl.id,
+      incidentId: tl.incident_id,
+      districtId: tl.district_id,
+      eventType: tl.event_type,
+      summary: tl.summary,
+      actorName: tl.actor_name ?? tl.actor_id ?? 'System',
+      occurredAt: Number(tl.occurred_at || Date.now())
+    })) as unknown as EscalationDetailResponse['timeline'];
+
+    return {
+      escalation,
+      incident: mappedIncident,
+      timeline: mappedTimeline,
+      allTimeline: mappedTimeline,
+      relatedIncidents: []
+    };
+  }
+
+  static async respondToEscalation(
+    accessToken: string,
+    escalationId: string,
+    action: string,
+    payload?: { responseText?: string; infoRequest?: string }
+  ): Promise<{ success: boolean; escalation: IncidentEscalationRecord }> {
+    const incidentId = escalationId.startsWith('esc_') ? escalationId.slice(4) : escalationId;
+    const now = Date.now();
+    const isResolve = action === 'resolve' || action === 'close';
+    const ok = await sbPatch(`incidents?id=eq.${encodeURIComponent(incidentId)}`, accessToken, {
+      verification_status: isResolve ? 'verified' : 'escalated_state',
+      ...(isResolve ? { status: 'Resolved', lifecycle_state: 'resolved', resolved_at: now } : {}),
+      updated_at: now
+    });
+    const detail = await this.fetchEscalationDetail(accessToken, escalationId);
+    if (payload?.responseText || payload?.infoRequest) {
+      detail.escalation.reason = payload.responseText || payload.infoRequest || detail.escalation.reason;
+    }
+    return { success: ok, escalation: detail.escalation };
+  }
+
+  static async updateStateUser(
+    accessToken: string,
+    userId: string,
+    patch: { name?: string; role?: UserRole; accountActive?: boolean }
+  ): Promise<{ success: boolean }> {
+    const body: Record<string, unknown> = {};
+    if (typeof patch.name === 'string' && patch.name.trim()) body.name = patch.name.trim();
+    if (patch.role) body.role = patch.role;
+    if (typeof patch.accountActive === 'boolean') body.is_active = patch.accountActive;
+    const ok = await sbPatch(`users?id=eq.${encodeURIComponent(userId)}`, accessToken, body);
+    return { success: ok };
   }
 }
