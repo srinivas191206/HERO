@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { BarChart3, Download, Loader2, RefreshCw } from 'lucide-react';
+import { BarChart3, Download, FileText, Loader2, RefreshCw } from 'lucide-react';
 import type { City } from '../../types';
 import {
   DistrictAnalyticsResponse,
-  DistrictPortalService
+  DistrictPortalService,
+  getDistrictBackendUrl as getApiBase
 } from '../../services/district/DistrictPortalService';
 import {
   formatDurationMs,
@@ -125,6 +126,37 @@ export function DistrictAnalyticsSection({
     }
   };
 
+  const handleExportPdf = async () => {
+    if (!token) return;
+    setExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (districtId) params.set('districtId', districtId);
+      if (cityFilterId && cityFilterId !== 'all') params.set('cityId', cityFilterId);
+      const fromTs = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : undefined;
+      const toTs = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : undefined;
+      if (fromTs && Number.isFinite(fromTs)) params.set('fromTs', String(fromTs));
+      if (toTs && Number.isFinite(toTs)) params.set('toTs', String(toTs));
+      const res = await fetch(`${getApiBase()}/api/district/reports/after-action.pdf?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Failed to generate After-Action PDF.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hero-after-action-district-${districtId || 'district'}-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to export district PDF.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
@@ -139,6 +171,15 @@ export function DistrictAnalyticsSection({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={exporting}
+              className="px-3 py-1.5 rounded-xl bg-[#0B2A5B] hover:bg-[#1557A6] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {exporting ? 'Generating...' : 'After-Action PDF'}
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}

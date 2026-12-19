@@ -9,12 +9,12 @@ All build and test results below were **executed directly** after targeted test/
 | Check | Command | Result | Details |
 | :--- | :--- | :--- | :--- |
 | **Backend Clean Build** | `rm -rf backend/dist && npm run build --prefix backend` | **PASS** | `tsc` compiled cleanly and copied `ap_police_stations.json` to `dist/data/` (exit code `0`) |
-| **Backend Test Suite** | `node --test backend/dist/tests/*.test.js` | **PASS (68/68)** | All 20 test suites in `backend/src/tests/*.ts` passed (`0` failed, `0` skipped, `9.0s`) |
+| **Backend Test Suite** | `node --test backend/dist/tests/*.test.js` | **PASS (71/71)** | All 21 test suites in `backend/src/tests/*.ts` passed (`0` failed, `0` skipped, including `r3r4Validation.test.ts`) |
 | **Frontend Typecheck** | `npx --prefix frontend tsc --noEmit -p frontend/tsconfig.json` | **PASS** | Zero TypeScript errors (exit code `0`) |
-| **Frontend Unit Tests** | `npm test --prefix frontend` | **PASS (16/16)** | `cityMapUtils`, `gisAnalysisUtils`, `missionOfflineQueue`, `peerRelayService`, `sosTrailUtils`, `syncClient` (`51.5ms`, `0` failed) |
+| **Frontend Unit Tests** | `npm test --prefix frontend` | **PASS (16/16)** | `cityMapUtils`, `gisAnalysisUtils`, `missionOfflineQueue`, `peerRelayService`, `sosTrailUtils`, `syncClient` (`0` failed) |
 | **SafeWalk Unit Tests** | `npm test --prefix safewalk-main` | **PASS (6/6)** | `example.test.ts` (1), `heroProtocol.test.ts` (5) via Vitest `3.2.4` (`0` failed) |
 
-**Total automated tests passing:** **90 / 90** (`68` backend + `16` frontend + `6` SafeWalk).
+**Total automated tests passing:** **93 / 93** (`71` backend + `16` frontend + `6` SafeWalk).
 
 ---
 

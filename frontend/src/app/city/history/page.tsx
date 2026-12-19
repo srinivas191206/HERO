@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  FileText,
   GitMerge,
   Printer,
   RefreshCw,
@@ -22,7 +23,8 @@ import {
   CityIncidentView,
   CityPortalApiError,
   CityPortalService,
-  EnrichedIncidentRecord
+  EnrichedIncidentRecord,
+  getCityBackendUrl as getApiBase
 } from '../../../services/city/CityPortalService';
 import {
   confidenceBadgeClass,
@@ -180,6 +182,33 @@ export default function CityHistoryPage() {
     }
   };
 
+  const handleExportPdf = async () => {
+    if (!token) return;
+    setExporting(true);
+    try {
+      const qs = new URLSearchParams();
+      if (queryParams.fromTs) qs.set('fromTs', String(queryParams.fromTs));
+      if (queryParams.toTs) qs.set('toTs', String(queryParams.toTs));
+      const res = await fetch(`${getApiBase()}/api/city/reports/after-action.pdf?${qs.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('After-Action PDF export failed.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hero-after-action-city-${city?.id || 'city'}-${Date.now()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'PDF export failed.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const resetFilters = () => {
     setView('all');
     setSearch('');
@@ -220,6 +249,15 @@ export default function CityHistoryPage() {
             <BarChart3 className="w-3.5 h-3.5 text-sky-700" />
             Operational Analytics
           </Link>
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-[#0B2A5B] hover:bg-[#1557A6] text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            {exporting ? 'Generating...' : 'After-Action PDF'}
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}

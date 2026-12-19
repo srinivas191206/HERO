@@ -111,6 +111,25 @@ export function createHeroApp() {
     });
   });
 
+  // Global error handler — ensures malformed JSON, CORS rejections, or unhandled route errors
+  // return clean JSON without leaking stack traces or crashing the server process.
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      return res.status(400).json({ error: 'Malformed JSON request body.' });
+    }
+    if (typeof err?.message === 'string' && err.message.startsWith('CORS:')) {
+      return res.status(403).json({ error: err.message });
+    }
+    const statusCode = Number(err?.status || err?.statusCode) || 500;
+    console.error(`[HTTP ${statusCode}] ${req.method} ${req.path}:`, err?.message || err);
+    return res.status(statusCode >= 400 && statusCode < 600 ? statusCode : 500).json({
+      error: statusCode < 500 ? (err?.message || 'Request rejected.') : 'Internal server error.'
+    });
+  });
+
   const server = http.createServer(app);
   const socketManager = new SocketManager(server);
   app.set('socketManager', socketManager);
@@ -149,5 +168,11 @@ export function startHeroServer(portOverride?: number) {
 }
 
 if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('[FATAL-GUARD] Unhandled promise rejection:', reason);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[FATAL-GUARD] Uncaught exception:', err?.message || err);
+  });
   startHeroServer();
 }

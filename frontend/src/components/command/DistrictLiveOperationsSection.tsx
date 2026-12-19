@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { City } from '../../types';
 import { DistrictPortalService } from '../../services/district/DistrictPortalService';
+import { BroadcastPanel } from '../shared/BroadcastPanel';
 import {
   confidenceBadgeClass,
   escalationBadgeClass,
@@ -633,6 +634,7 @@ export function DistrictLiveOperationsSection({
           </div>
         </div>
       )}
+      <BroadcastPanel token={token} scopeLabel="District Field Officers" refreshKey={refreshKey} />
     </div>
   );
 }

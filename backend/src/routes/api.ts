@@ -43,6 +43,7 @@ import {
 } from '../services/incident/DispatchService';
 import { EscalationError, EscalationService } from '../services/incident/EscalationService';
 import { AnalyticsService } from '../services/incident/AnalyticsService';
+import { AfterActionPdfService } from '../services/incident/AfterActionPdfService';
 import { HeartbeatService } from '../services/heartbeat/HeartbeatService';
 import { DeviceService } from '../services/device/DeviceService';
 import { HeuristicRecommendationService } from '../services/recommendations/HeuristicRecommendationService';
@@ -1716,6 +1717,37 @@ router.post('/messages', authenticateJWT, requirePermission('messages:send'), (r
           io.to(`district:${scope.districtId}:global`).emit('message:receive', created);
           if (targetCityId) io.to(`city:${targetCityId}`).emit('message:receive', created);
         }
+
+        // Seed per-device delivered receipts for scoped officers currently connected over Socket.IO
+        const offConds = ["role = 'officer'", 'COALESCE(account_active, 1) = 1', 'district_id = ?'];
+        const offParams: any[] = [scope.districtId];
+        if (targetStationId) {
+          offConds.push('police_station_id = ?');
+          offParams.push(targetStationId);
+        } else if (targetCityId) {
+          offConds.push('(city_id = ? OR police_station_id IN (SELECT id FROM police_stations WHERE city_id = ?))');
+          offParams.push(targetCityId, targetCityId);
+        }
+        const scopedOfficers = db
+          .prepare(`SELECT id FROM users WHERE ${offConds.join(' AND ')}`)
+          .all(...offParams) as Array<{ id: string }>;
+        const upsertReceipt = db.prepare(`
+          INSERT INTO message_receipts (message_id, user_id, status, delivered_at, read_at)
+          VALUES (?, ?, 'delivered', ?, NULL)
+          ON CONFLICT(message_id, user_id) DO NOTHING
+        `);
+        for (const off of scopedOfficers) {
+          const room = io.sockets.adapter.rooms.get(`user:${off.id}`);
+          if (room && room.size > 0) {
+            upsertReceipt.run(id, off.id, timestamp);
+          }
+        }
+        AuditService.log(
+          req.user.id,
+          `Broadcast alert sent (${targetStationId ? `station=${targetStationId}` : targetCityId ? `city=${targetCityId}` : `district=${scope.districtId}`}, recipients=${scopedOfficers.length}, msgId=${id})`,
+          req.ip || null,
+          scope.districtId
+        );
       } else {
         if (targetStationId) io.to(`station:${targetStationId}`).emit('message:receive', created);
         if (targetCityId) io.to(`city:${targetCityId}`).emit('message:receive', created);
@@ -7534,5 +7566,263 @@ router.get('/receiver/diagnostics', authenticateGatewayOrPermission('audit:view'
     return handleApiError(res, error, 'Failed to load receiver diagnostics.');
   }
 });
+
+// GET /api/messages/:id/receipts — Per-device / per-officer delivery status breakdown for broadcasts & messages (R3.2)
+router.get(
+  '/messages/:id/receipts',
+  authenticateJWT,
+  requireRole('state_admin', 'dispatcher', 'city_commander', 'city_dispatcher', 'station_commander'),
+  (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+    try {
+      const scope = resolveRequestScope(req);
+      const msg = db
+        .prepare(
+          `SELECT id, sender_id as senderId, district_id as districtId, city_id as cityId,
+                  police_station_id as policeStationId, is_broadcast as isBroadcast, timestamp
+           FROM messages WHERE id = ?`
+        )
+        .get(req.params.id) as
+        | {
+            id: string;
+            senderId: string;
+            districtId: string;
+            cityId: string | null;
+            policeStationId: string | null;
+            isBroadcast: number;
+            timestamp: number;
+          }
+        | undefined;
+
+      if (!msg) {
+        return res.status(404).json({ error: 'Message not found.' });
+      }
+      if (req.user.role !== 'state_admin' && msg.districtId !== scope.districtId) {
+        return res.status(403).json({ error: 'Forbidden: Cross-district receipt access denied.' });
+      }
+      if (isCityRole(req.user.role) && msg.cityId && msg.cityId !== scope.cityId) {
+        return res.status(403).json({ error: 'Forbidden: Cross-city receipt access denied.' });
+      }
+      if (req.user.role === 'station_commander' && msg.policeStationId && msg.policeStationId !== scope.policeStationId) {
+        return res.status(403).json({ error: 'Forbidden: Cross-station receipt access denied.' });
+      }
+
+      const offConds = ["u.role = 'officer'", 'COALESCE(u.account_active, 1) = 1', 'u.district_id = ?'];
+      const offParams: any[] = [msg.districtId];
+      if (msg.policeStationId) {
+        offConds.push('u.police_station_id = ?');
+        offParams.push(msg.policeStationId);
+      } else if (msg.cityId) {
+        offConds.push('(u.city_id = ? OR ps.city_id = ?)');
+        offParams.push(msg.cityId, msg.cityId);
+      }
+
+      const rows = db
+        .prepare(
+          `SELECT u.id as userId, u.name, u.badge_number as badgeNumber,
+                  u.police_station_id as policeStationId, ps.name as policeStationName,
+                  u.status as officerStatus,
+                  mr.status as receiptStatus, mr.delivered_at as deliveredAt, mr.read_at as readAt
+           FROM users u
+           LEFT JOIN police_stations ps ON u.police_station_id = ps.id
+           LEFT JOIN message_receipts mr ON mr.message_id = ? AND mr.user_id = u.id
+           WHERE ${offConds.join(' AND ')}
+           ORDER BY ps.name ASC, u.name ASC`
+        )
+        .all(msg.id, ...offParams) as Array<{
+        userId: string;
+        name: string;
+        badgeNumber: string;
+        policeStationId: string | null;
+        policeStationName: string | null;
+        officerStatus: string | null;
+        receiptStatus: 'delivered' | 'read' | null;
+        deliveredAt: number | null;
+        readAt: number | null;
+      }>;
+
+      const socketManager = req.app.get('socketManager');
+      const io = socketManager ? socketManager.getIO() : null;
+
+      let pending = 0;
+      let delivered = 0;
+      let read = 0;
+
+      const recipients = rows.map((r) => {
+        const room = io?.sockets?.adapter?.rooms?.get(`user:${r.userId}`);
+        const online = Boolean(room && room.size > 0);
+        const status: 'pending' | 'delivered' | 'read' = r.receiptStatus === 'read'
+          ? 'read'
+          : r.receiptStatus === 'delivered'
+            ? 'delivered'
+            : 'pending';
+        if (status === 'read') read++;
+        else if (status === 'delivered') delivered++;
+        else pending++;
+
+        return {
+          userId: r.userId,
+          name: r.name,
+          badgeNumber: r.badgeNumber,
+          policeStationId: r.policeStationId,
+          policeStationName: r.policeStationName,
+          status,
+          deliveredAt: r.deliveredAt || null,
+          readAt: r.readAt || null,
+          online
+        };
+      });
+
+      return res.json({
+        messageId: msg.id,
+        isBroadcast: Boolean(msg.isBroadcast),
+        summary: {
+          total: recipients.length,
+          pending,
+          delivered,
+          read
+        },
+        recipients
+      });
+    } catch (error) {
+      return handleApiError(res, error, 'Failed to fetch broadcast delivery receipts.');
+    }
+  }
+);
+
+// POST /api/messages/:id/ack — Field device delivery ACK (marks per-device status = 'delivered') (R3.2)
+router.post('/messages/:id/ack', authenticateJWT, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+  try {
+    const scope = resolveRequestScope(req);
+    const msg = db
+      .prepare('SELECT id, sender_id as senderId, district_id as districtId FROM messages WHERE id = ?')
+      .get(req.params.id) as { id: string; senderId: string; districtId: string } | undefined;
+
+    if (!msg) return res.status(404).json({ error: 'Message not found.' });
+    if (req.user.role !== 'state_admin' && msg.districtId !== scope.districtId) {
+      return res.status(403).json({ error: 'Forbidden: Cross-district ACK denied.' });
+    }
+
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO message_receipts (message_id, user_id, status, delivered_at, read_at)
+      VALUES (?, ?, 'delivered', ?, NULL)
+      ON CONFLICT(message_id, user_id) DO UPDATE SET
+        delivered_at = COALESCE(message_receipts.delivered_at, excluded.delivered_at)
+    `).run(msg.id, req.user.id, now);
+
+    const receiptPayload = {
+      id: msg.id,
+      userId: req.user.id,
+      deliveryStatus: 'delivered' as const,
+      deliveredAt: now
+    };
+    const socketManager = req.app.get('socketManager');
+    if (socketManager) {
+      const io = socketManager.getIO();
+      io.to(`user:${msg.senderId}`).emit('message:receipt', receiptPayload);
+      io.to(`district:${msg.districtId}:dispatchers`).emit('message:receipt', receiptPayload);
+    }
+
+    return res.json({ success: true, receipt: receiptPayload });
+  } catch (error) {
+    return handleApiError(res, error, 'Failed to record delivery acknowledgement.');
+  }
+});
+
+// GET /api/city/reports/after-action.pdf — Downloadable After-Action Report PDF for City Portal (R3.4)
+router.get(
+  '/city/reports/after-action.pdf',
+  authenticateJWT,
+  requireRole('city_commander', 'city_dispatcher', 'dispatcher', 'state_admin'),
+  requirePermission('incidents:view'),
+  (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+    try {
+      const scope = resolveRequestScope(req);
+      const fromTs = req.query.fromTs ? Number(req.query.fromTs) : undefined;
+      const toTs = req.query.toTs ? Number(req.query.toTs) : undefined;
+      const cityRow = scope.cityId
+        ? (db.prepare('SELECT name FROM cities WHERE id = ?').get(scope.cityId) as { name: string } | undefined)
+        : undefined;
+      const scopeTitle = cityRow?.name ? `City: ${cityRow.name}` : `District: ${scope.districtId}`;
+
+      const { buffer, incidentCount } = AfterActionPdfService.generateAfterActionPdf({
+        scopeTitle,
+        districtId: scope.districtId,
+        cityId: scope.cityId,
+        fromTs,
+        toTs,
+        generatedByName: req.user.name,
+        generatedByRole: req.user.role
+      });
+
+      AuditService.log(
+        req.user.id,
+        `Exported After-Action Report PDF (${scopeTitle}, incidents=${incidentCount})`,
+        req.ip || null,
+        scope.districtId,
+        { cityId: scope.cityId, category: 'export' }
+      );
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="hero-after-action-city-${scope.cityId || scope.districtId}-${Date.now()}.pdf"`
+      );
+      return res.status(200).send(buffer);
+    } catch (error) {
+      return handleApiError(res, error, 'Failed to generate city after-action PDF report.');
+    }
+  }
+);
+
+// GET /api/district/reports/after-action.pdf — Downloadable After-Action Report PDF for District Portal (R3.4)
+router.get(
+  '/district/reports/after-action.pdf',
+  authenticateJWT,
+  requireRole('dispatcher', 'state_admin'),
+  (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized.' });
+    try {
+      const scope = resolveRequestScope(req);
+      const fromTs = req.query.fromTs ? Number(req.query.fromTs) : undefined;
+      const toTs = req.query.toTs ? Number(req.query.toTs) : undefined;
+      const cityId = typeof req.query.cityId === 'string' && req.query.cityId !== 'all' ? req.query.cityId.trim() : null;
+      const distRow = db.prepare('SELECT name FROM districts WHERE id = ?').get(scope.districtId) as
+        | { name: string }
+        | undefined;
+      const scopeTitle = `District: ${distRow?.name || scope.districtId}`;
+
+      const { buffer, incidentCount } = AfterActionPdfService.generateAfterActionPdf({
+        scopeTitle,
+        districtId: scope.districtId,
+        cityId,
+        fromTs,
+        toTs,
+        generatedByName: req.user.name,
+        generatedByRole: req.user.role
+      });
+
+      AuditService.log(
+        req.user.id,
+        `Exported After-Action Report PDF (${scopeTitle}, incidents=${incidentCount})`,
+        req.ip || null,
+        scope.districtId,
+        { category: 'export' }
+      );
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="hero-after-action-district-${scope.districtId}-${Date.now()}.pdf"`
+      );
+      return res.status(200).send(buffer);
+    } catch (error) {
+      return handleApiError(res, error, 'Failed to generate district after-action PDF report.');
+    }
+  }
+);
 
 export default router;

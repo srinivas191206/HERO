@@ -32,8 +32,8 @@
   <a href="docs/TESTING_AND_VALIDATION.md"><img src="https://img.shields.io/badge/Frontend%20Tests-16%2F16%20PASS-10B981?style=flat-square" alt="Frontend Tests 16/16" /></a>
   <a href="docs/TESTING_AND_VALIDATION.md"><img src="https://img.shields.io/badge/SafeWalk%20Tests-6%2F6%20PASS-10B981?style=flat-square" alt="SafeWalk Tests 6/6" /></a>
   <a href="docs/TESTING_AND_VALIDATION.md"><img src="https://img.shields.io/badge/Backend%20Build-PASS-10B981?style=flat-square" alt="Backend Build PASS" /></a>
-  <a href="docs/TESTING_AND_VALIDATION.md"><img src="https://img.shields.io/badge/Backend%20Tests-68%2F68%20PASS-10B981?style=flat-square&logo=checkmarx&logoColor=white" alt="Backend Tests 68/68 PASS" /></a>
-  <a href="docs/FEATURE_IMPLEMENTATION.md"><img src="https://img.shields.io/badge/HTTP%20Endpoints-133-0284C7?style=flat-square" alt="133 HTTP Endpoints" /></a>
+  <a href="docs/TESTING_AND_VALIDATION.md"><img src="https://img.shields.io/badge/Backend%20Tests-71%2F71%20PASS-10B981?style=flat-square&logo=checkmarx&logoColor=white" alt="Backend Tests 71/71 PASS" /></a>
+  <a href="docs/FEATURE_IMPLEMENTATION.md"><img src="https://img.shields.io/badge/HTTP%20Endpoints-137-0284C7?style=flat-square" alt="137 HTTP Endpoints" /></a>
 </p>
 
 <br />
