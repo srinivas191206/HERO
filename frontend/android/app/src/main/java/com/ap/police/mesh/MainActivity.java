@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(HeroSmsGatewayPlugin.class);
         registerPlugin(HeroNearbyPeerPlugin.class);
+        registerPlugin(HeroTtsPlugin.class);
+        registerPlugin(HeroOfflineTranslatePlugin.class);
         super.onCreate(savedInstanceState);
         requestPermissionsIfNecessary();
         bindOfflineWifiIfNeeded();

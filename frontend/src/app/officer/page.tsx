@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
+import { useI18n } from '../../context/I18nContext';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { TacticalButton } from '../../components/ui/TacticalButton';
 import { TacticalMap } from '../../components/shared/TacticalMap';
@@ -16,7 +17,7 @@ import {
   MapPin, Battery, Server, User as UserIcon, Users, RefreshCw,
   Activity, Shield, Wifi, Send, CheckCheck, ChevronRight, AlertTriangle,
   Compass, HardDrive, Cpu, RadioTower, Map as MapIcon, Sliders, Settings,
-  Navigation, PhoneCall, Siren, CheckCircle2
+  Navigation, PhoneCall, Siren, CheckCircle2, Volume2, Languages
 } from 'lucide-react';
 import { OfficerStatus, Message, Evidence, User, Incident, PoliceStation } from '../../types';
 import { extractReporterPhone, extractSosBreadcrumbs } from '../../utils/sosTrailUtils';
@@ -32,6 +33,9 @@ export default function OfficerDashboard() {
   const router = useRouter();
   const { user, logout, token, isAuthenticated, isLoading, isForcedOffline, updateUserStatus, updateUserBattery } = useAuth();
   const { isOnline, queueSize, triggerLocalSOS, currentLocation, setCurrentLocation } = useApp();
+  const { t, language, speak, translateFreeText } = useI18n();
+  const [translatedMsgs, setTranslatedMsgs] = useState<Record<string, string>>({});
+  const [translatingId, setTranslatingId] = useState<string | null>(null);
   
   const [activeTab, setActiveTab] = useState<'home' | 'report' | 'map' | 'ptt' | 'messages' | 'evidence'>('home');
   const [isPttActive, setIsPttActive] = useState<boolean>(false);
@@ -1728,6 +1732,50 @@ export default function OfficerDashboard() {
                         </div>
                       )}
                       <p className="font-medium">{msg.body}</p>
+                      {translatedMsgs[msg.id] && (
+                        <p className={`mt-1.5 pt-1.5 border-t text-[11px] italic ${isMe ? 'border-white/25 text-sky-50' : 'border-slate-200 text-emerald-800'}`}>
+                          {translatedMsgs[msg.id]}
+                        </p>
+                      )}
+                      {!isMe && (
+                        <div className="flex items-center gap-1.5 mt-2">
+                          <button
+                            type="button"
+                            onClick={() => speak(translatedMsgs[msg.id] || msg.body)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-emerald-700 text-[9px] font-bold cursor-pointer hover:bg-emerald-50"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                            {t.officer.listenAlert}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={translatingId === msg.id}
+                            onClick={async () => {
+                              setTranslatingId(msg.id);
+                              try {
+                                const res = await translateFreeText(msg.body, language === 'en' ? 'te' : 'en', language);
+                                setTranslatedMsgs(prev => ({
+                                  ...prev,
+                                  [msg.id]: res.engine === 'web_no_mlkit'
+                                    ? t.officer.downloadingModel
+                                    : res.translatedText
+                                }));
+                              } catch (err: any) {
+                                setTranslatedMsgs(prev => ({
+                                  ...prev,
+                                  [msg.id]: err?.message || t.officer.downloadingModel
+                                }));
+                              } finally {
+                                setTranslatingId(null);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-sky-700 text-[9px] font-bold cursor-pointer hover:bg-sky-50 disabled:opacity-50"
+                          >
+                            <Languages className="w-3 h-3" />
+                            {translatingId === msg.id ? '...' : t.officer.translateBtn}
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 text-[8px] text-slate-400 mt-1.5 select-none font-bold font-mono">
                       <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -1737,7 +1785,7 @@ export default function OfficerDashboard() {
                           return (
                             <span className="inline-flex items-center gap-0.5 text-emerald-600 font-sans">
                               <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
-                              Read
+                              {t.common.read}
                             </span>
                           );
                         }
@@ -1745,11 +1793,11 @@ export default function OfficerDashboard() {
                           return (
                             <span className="inline-flex items-center gap-0.5 text-sky-600 font-sans">
                               <CheckCheck className="w-3.5 h-3.5 text-sky-500" />
-                              Delivered
+                              {t.common.delivered}
                             </span>
                           );
                         }
-                        return <span className="text-slate-400 font-sans">Queued</span>;
+                        return <span className="text-slate-400 font-sans">{t.common.pending}</span>;
                       })()}
                     </div>
                   </div>
@@ -1981,12 +2029,12 @@ export default function OfficerDashboard() {
       {/* BOTTOM NAVIGATION BAR */}
       <nav className="fixed bottom-0 left-0 right-0 h-20 bg-white/80 backdrop-blur-xl border-t border-slate-200/60 flex items-center justify-around pb-5 z-40 shadow-[0_-8px_30px_rgba(0,0,0,0.06)] select-none">
         {[
-          { id: 'home', label: 'Home', icon: Shield },
-          { id: 'report', label: 'Report', icon: AlertTriangle },
-          { id: 'map', label: 'Map', icon: MapIcon },
-          { id: 'ptt', label: 'Radio', icon: Radio },
-          { id: 'messages', label: 'Chat', icon: MessageSquare },
-          { id: 'evidence', label: 'Camera', icon: Camera }
+          { id: 'home', label: t.officer.tabs.home, icon: Shield },
+          { id: 'report', label: t.officer.tabs.report, icon: AlertTriangle },
+          { id: 'map', label: t.officer.tabs.map, icon: MapIcon },
+          { id: 'ptt', label: t.officer.tabs.ptt, icon: Radio },
+          { id: 'messages', label: t.officer.tabs.messages, icon: MessageSquare },
+          { id: 'evidence', label: t.officer.tabs.evidence, icon: Camera }
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;

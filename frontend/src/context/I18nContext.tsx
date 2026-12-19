@@ -1,12 +1,61 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import HeroTts from '../plugins/HeroTtsPlugin';
+import HeroOfflineTranslate from '../plugins/HeroOfflineTranslatePlugin';
 
 export type AppLanguage = 'en' | 'te' | 'hi';
 
 export interface OnboardingStep {
   title: string;
   body: string;
+}
+
+export interface OfficerTranslations {
+  tabs: {
+    home: string;
+    report: string;
+    map: string;
+    ptt: string;
+    messages: string;
+    evidence: string;
+  };
+  listenAlert: string;
+  translateBtn: string;
+  downloadingModel: string;
+  peerRelayTitle: string;
+  peerRelaySubtitleNative: string;
+  peerRelaySubtitleWeb: string;
+  startPeerMesh: string;
+  peerMeshOn: string;
+  updating: string;
+  sync: string;
+  p2pStatus: string;
+  nearbyPhones: string;
+  queuedSync: string;
+  activeP2p: string;
+  standby: string;
+  webQueue: string;
+  linked: string;
+  pendingWord: string;
+  reportFormTitle: string;
+  incidentTypeLabel: string;
+  titleLabel: string;
+  titlePlaceholder: string;
+  summaryLabel: string;
+  summaryPlaceholder: string;
+  peopleAffectedLabel: string;
+  locationLabel: string;
+  photoLabel: string;
+  capturePhoto: string;
+  stampSnapshot: string;
+  saveOfflineBtn: string;
+  savingBtn: string;
+  savedReportsTitle: string;
+  noReportsYet: string;
+  incidentTypes: Record<string, string>;
+  statuses: Record<string, string>;
 }
 
 export interface TranslationBundle {
@@ -32,6 +81,7 @@ export interface TranslationBundle {
     offline: string;
     online: string;
   };
+  officer: OfficerTranslations;
 }
 
 export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
@@ -68,7 +118,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       },
       {
         title: '5. Language & Voice Assistance',
-        body: 'Switch between English, Telugu, and Hindi at any time using the bottom-right accessibility bar. Tap Speak to hear alerts read aloud.'
+        body: 'Switch between English, Telugu, and Hindi at any time using the bottom-right accessibility bar. Tap Speak to hear alerts read aloud offline.'
       }
     ],
     common: {
@@ -79,6 +129,62 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       pending: 'Pending',
       offline: 'Offline',
       online: 'Online'
+    },
+    officer: {
+      tabs: { home: 'Home', report: 'Report', map: 'Map', ptt: 'Radio', messages: 'Chat', evidence: 'Evidence' },
+      listenAlert: 'Listen',
+      translateBtn: 'Translate',
+      downloadingModel: 'Offline ML Kit pack needed (download once on Wi-Fi)',
+      peerRelayTitle: 'Peer-to-Peer Relay (Nearby Connections)',
+      peerRelaySubtitleNative: 'Exchanges incidents & message receipts directly via Wi-Fi Direct / Bluetooth in airplane mode.',
+      peerRelaySubtitleWeb: 'Nearby Connections runs on Android APK; web browser uses local offline queue + LAN sync.',
+      startPeerMesh: 'Start Peer Mesh',
+      peerMeshOn: 'Peer Mesh ON',
+      updating: 'Updating...',
+      sync: 'Sync',
+      p2pStatus: 'P2P Status',
+      nearbyPhones: 'Nearby Phones',
+      queuedSync: 'Queued Sync',
+      activeP2p: 'ACTIVE (P2P)',
+      standby: 'STANDBY',
+      webQueue: 'WEB QUEUE',
+      linked: 'LINKED',
+      pendingWord: 'PENDING',
+      reportFormTitle: 'Offline Incident Report',
+      incidentTypeLabel: 'Incident Type',
+      titleLabel: 'Short Title',
+      titlePlaceholder: 'e.g., Bridge flooding near junction',
+      summaryLabel: 'Field Summary',
+      summaryPlaceholder: 'Describe situation, hazards, and assistance needed...',
+      peopleAffectedLabel: 'People Affected',
+      locationLabel: 'Location (GPS / Manual)',
+      photoLabel: 'Field Photo',
+      capturePhoto: 'Take / Pick Photo',
+      stampSnapshot: 'Stamp Telemetry Card',
+      saveOfflineBtn: 'Save Incident Offline',
+      savingBtn: 'Saving...',
+      savedReportsTitle: 'Local & Relayed Incident Queue',
+      noReportsYet: 'No offline incidents recorded yet.',
+      incidentTypes: {
+        flood: 'Flooding / Waterlogging',
+        fire: 'Fire / Explosion',
+        accident: 'Road / Traffic Accident',
+        collapse: 'Building / Structure Collapse',
+        medical: 'Medical / Mass Casualty',
+        landslide: 'Landslide / Mudslide',
+        law_order: 'Law & Order / Crowd',
+        other: 'Other Field Incident'
+      },
+      statuses: {
+        available: 'Available',
+        patrolling: 'Patrolling',
+        assigned: 'Assigned',
+        acknowledged: 'Acknowledged',
+        en_route: 'En Route',
+        on_scene: 'On Scene',
+        completed: 'Completed',
+        offline: 'Offline'
+      }
     }
   },
   te: {
@@ -114,7 +220,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       },
       {
         title: '5. భాష & వాయిస్ సహాయం',
-        body: 'దిగువ కుడి వైపు బటన్‌లతో ఇంగ్లీష్, తెలుగు, హిందీ మధ్య మారండి. హెచ్చరికలను బిగ్గరగా వినడానికి వినండి నొక్కండి.'
+        body: 'దిగువ కుడి వైపు బటన్‌లతో ఇంగ్లీష్, తెలుగు, హిందీ మధ్య మారండి. హెచ్చరికలను ఆఫ్‌లైన్‌లో బిగ్గరగా వినడానికి వినండి నొక్కండి.'
       }
     ],
     common: {
@@ -125,6 +231,62 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       pending: 'పెండింగ్',
       offline: 'ఆఫ్‌లైన్',
       online: 'ఆన్‌లైన్'
+    },
+    officer: {
+      tabs: { home: 'హోమ్', report: 'నివేదిక', map: 'మ్యాప్', ptt: 'రేడియో', messages: 'చాట్', evidence: 'సాక్ష్యాలు' },
+      listenAlert: 'వినండి',
+      translateBtn: 'అనువదించు',
+      downloadingModel: 'ఆఫ్‌లైన్ ML Kit భాషా ప్యాక్ అవసరం (Wi-Fi లో ఒకసారి డౌన్‌లోడ్ చేయండి)',
+      peerRelayTitle: 'పీర్-టు-పీర్ రిలే (Nearby Connections)',
+      peerRelaySubtitleNative: 'ఎయిర్‌ప్లేన్ మోడ్‌లో Wi-Fi డైరెక్ట్ / బ్లూటూత్ ద్వారా సంఘటనలు & రసీదులను నేరుగా పంపుతుంది.',
+      peerRelaySubtitleWeb: 'Android APK లో Nearby Connections పనిచేస్తుంది; బ్రౌజర్‌లో ఆఫ్‌లైన్ క్యూ & LAN సింక్ వాడుతుంది.',
+      startPeerMesh: 'పీర్ మెష్ ప్రారంభించండి',
+      peerMeshOn: 'పీర్ మెష్ ఆన్',
+      updating: 'అప్‌డేట్ అవుతోంది...',
+      sync: 'సింక్',
+      p2pStatus: 'P2P స్థితి',
+      nearbyPhones: 'సమీప ఫోన్లు',
+      queuedSync: 'సింక్ క్యూ',
+      activeP2p: 'క్రియాశీలం (P2P)',
+      standby: 'సిద్ధం',
+      webQueue: 'వెబ్ క్యూ',
+      linked: 'కనెక్ట్ అయ్యాయి',
+      pendingWord: 'పెండింగ్',
+      reportFormTitle: 'ఆఫ్‌లైన్ సంఘటన నివేదిక',
+      incidentTypeLabel: 'సంఘటన రకం',
+      titleLabel: 'చిన్న శీర్షిక',
+      titlePlaceholder: 'ఉదా: జంక్షన్ వద్ద వంతెన వరద',
+      summaryLabel: 'క్షేత్ర వివరాలు',
+      summaryPlaceholder: 'పరిస్థితి, ప్రమాదాలు మరియు అవసరమైన సహాయం వివరించండి...',
+      peopleAffectedLabel: 'ప్రభావితమైన ప్రజలు',
+      locationLabel: 'స్థలం (GPS / మాన్యువల్)',
+      photoLabel: 'క్షేత్ర ఫోటో',
+      capturePhoto: 'ఫోటో తీయండి / ఎంచుకోండి',
+      stampSnapshot: 'టెలిమెట్రీ కార్డ్ జతచేయండి',
+      saveOfflineBtn: 'ఆఫ్‌లైన్‌లో సేవ్ చేయండి',
+      savingBtn: 'సేవ్ అవుతోంది...',
+      savedReportsTitle: 'స్థానిక & రిలే సంఘటన క్యూ',
+      noReportsYet: 'ఇంకా ఆఫ్‌లైన్ సంఘటనలు నమోదు కాలేదు.',
+      incidentTypes: {
+        flood: 'వరద / నీరు నిలవడం',
+        fire: 'అగ్ని ప్రమాదం / పేలుడు',
+        accident: 'రోడ్డు / ట్రాఫిక్ ప్రమాదం',
+        collapse: 'భవన / నిర్మాణ కూలిపోవడం',
+        medical: 'వైద్య అత్యవసర పరిస్థితి',
+        landslide: 'కొండచరియలు విరిగిపడటం',
+        law_order: 'శాంతిభద్రతలు / గుంపు',
+        other: 'ఇతర క్షేత్ర సంఘటన'
+      },
+      statuses: {
+        available: 'అందుబాటులో',
+        patrolling: 'గస్తీ',
+        assigned: 'కేటాయించబడింది',
+        acknowledged: 'స్వీకరించబడింది',
+        en_route: 'దారిలో ఉన్నారు',
+        on_scene: 'సంఘటన స్థలంలో',
+        completed: 'పూర్తయింది',
+        offline: 'ఆఫ్‌లైన్'
+      }
     }
   },
   hi: {
@@ -160,7 +322,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       },
       {
         title: '5. भाषा और वॉइस सहायता',
-        body: 'नीचे दाईं ओर दिए गए बार से अंग्रेज़ी, तेलुगु और हिन्दी में बदलें। अलर्ट सुनने के लिए सुनें बटन दबाएं।'
+        body: 'नीचे दाईं ओर दिए गए बार से अंग्रेज़ी, तेलुगु और हिन्दी में बदलें। अलर्ट ऑफ़लाइन सुनने के लिए सुनें बटन दबाएं।'
       }
     ],
     common: {
@@ -171,9 +333,95 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       pending: 'लंबित',
       offline: 'ऑफ़लाइन',
       online: 'ऑनलाइन'
+    },
+    officer: {
+      tabs: { home: 'होम', report: 'रिपोर्ट', map: 'मैप', ptt: 'रेडियो', messages: 'चैट', evidence: 'साक्ष्य' },
+      listenAlert: 'सुनें',
+      translateBtn: 'अनुवाद करें',
+      downloadingModel: 'ऑफ़लाइन ML Kit पैक आवश्यक (Wi-Fi पर एक बार डाउनलोड करें)',
+      peerRelayTitle: 'पीयर-टू-पीयर रिले (Nearby Connections)',
+      peerRelaySubtitleNative: 'एयरप्लेन मोड में Wi-Fi डायरेक्ट / ब्लूटूथ से सीधे घटनाएं और रसीदें भेजता है।',
+      peerRelaySubtitleWeb: 'Android APK में Nearby Connections चलता है; ब्राउज़र में ऑफ़लाइन क्यू व LAN सिंक उपयोग होता है।',
+      startPeerMesh: 'पीयर मेश शुरू करें',
+      peerMeshOn: 'पीयर मेश चालू',
+      updating: 'अपडेट हो रहा...',
+      sync: 'सिंक',
+      p2pStatus: 'P2P स्थिति',
+      nearbyPhones: 'नज़दीकी फ़ोन',
+      queuedSync: 'सिंक क्यू',
+      activeP2p: 'सक्रिय (P2P)',
+      standby: 'तैयार',
+      webQueue: 'वेब क्यू',
+      linked: 'जुड़े हुए',
+      pendingWord: 'लंबित',
+      reportFormTitle: 'ऑफ़लाइन घटना रिपोर्ट',
+      incidentTypeLabel: 'घटना का प्रकार',
+      titleLabel: 'संक्षिप्त शीर्षक',
+      titlePlaceholder: 'जैसे: जंक्शन के पास पुल पर जलभराव',
+      summaryLabel: 'फ़ील्ड विवरण',
+      summaryPlaceholder: 'स्थिति, ख़तरे और आवश्यक सहायता लिखें...',
+      peopleAffectedLabel: 'प्रभावित लोग',
+      locationLabel: 'स्थान (GPS / मैन्युअल)',
+      photoLabel: 'फ़ील्ड फ़ोटो',
+      capturePhoto: 'फ़ोटो लें / चुनें',
+      stampSnapshot: 'टेलीमेट्री कार्ड जोड़ें',
+      saveOfflineBtn: 'ऑफ़लाइन सेव करें',
+      savingBtn: 'सेव हो रहा है...',
+      savedReportsTitle: 'स्थानीय व रिले घटना सूची',
+      noReportsYet: 'अभी तक कोई ऑफ़लाइन घटना दर्ज नहीं हुई।',
+      incidentTypes: {
+        flood: 'बाढ़ / जलभराव',
+        fire: 'आग / विस्फोट',
+        accident: 'सड़क / यातायात दुर्घटना',
+        collapse: 'भवन / संरचना गिरना',
+        medical: 'चिकित्सा आपातकाल',
+        landslide: 'भूस्खलन',
+        law_order: 'कानून-व्यवस्था / भीड़',
+        other: 'अन्य फ़ील्ड घटना'
+      },
+      statuses: {
+        available: 'उपलब्ध',
+        patrolling: 'गश्त पर',
+        assigned: 'नियुक्त',
+        acknowledged: 'स्वीकृत',
+        en_route: 'रास्ते में',
+        on_scene: 'मौके पर',
+        completed: 'पूर्ण',
+        offline: 'ऑफ़लाइन'
+      }
     }
   }
 };
+
+export interface StructuredAlertInput {
+  incidentType?: string | null;
+  peopleAffected?: number | null;
+  status?: string | null;
+  priority?: string | null;
+}
+
+/**
+ * Layer 2: Structured code-based alert formatter.
+ * Renders language-independent incident codes into localized English, Telugu, or Hindi
+ * with zero ML model size — ideal for offline P2P and 160-char SMS relays.
+ */
+export function formatStructuredAlert(input: StructuredAlertInput, lang: AppLanguage): string {
+  const bundle = TRANSLATIONS[lang];
+  const typeKey = (input.incidentType || 'other').toLowerCase();
+  const typeLabel = bundle.officer.incidentTypes[typeKey] || bundle.officer.incidentTypes.other;
+  const people = Number.isFinite(Number(input.peopleAffected)) ? Math.max(0, Math.round(Number(input.peopleAffected))) : 0;
+  const statusKey = (input.status || '').toLowerCase();
+  const statusLabel = bundle.officer.statuses[statusKey] || '';
+  const prio = input.priority ? `(${input.priority}) ` : '';
+
+  if (lang === 'te') {
+    return `${prio}${typeLabel} హెచ్చరిక. ${people} మంది ప్రభావితమయ్యారు.${statusLabel ? ` స్థితి: ${statusLabel}.` : ''}`;
+  }
+  if (lang === 'hi') {
+    return `${prio}${typeLabel} अलर्ट। ${people} लोग प्रभावित।${statusLabel ? ` स्थिति: ${statusLabel}।` : ''}`;
+  }
+  return `${prio}${typeLabel} alert. ${people} people affected.${statusLabel ? ` Status: ${statusLabel}.` : ''}`;
+}
 
 const LANG_STORAGE_KEY = 'hero_language';
 const ONBOARDING_STORAGE_KEY = 'hero_onboarding_done_v1';
@@ -185,6 +433,12 @@ interface I18nContextValue {
   isSpeaking: boolean;
   speak: (text: string, overrideLang?: AppLanguage) => void;
   stopSpeaking: () => void;
+  formatAlert: (input: StructuredAlertInput) => string;
+  translateFreeText: (text: string, sourceLang?: AppLanguage, targetLang?: AppLanguage) => Promise<{
+    translatedText: string;
+    engine: string;
+  }>;
+  isNativeAndroid: boolean;
   isOnboardingOpen: boolean;
   openOnboarding: () => void;
   closeOnboarding: () => void;
@@ -197,6 +451,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<AppLanguage>('en');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const isNativeAndroid = typeof window !== 'undefined' && Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
   useEffect(() => {
     try {
@@ -218,6 +473,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(lang);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+      window.localStorage.setItem('hero_login_lang', lang);
       document.documentElement.lang = lang;
     } catch {
       // Ignore storage errors
@@ -225,21 +481,51 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const stopSpeaking = useCallback(() => {
+    if (isNativeAndroid) {
+      void HeroTts.stop().catch(() => {});
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setIsSpeaking(false);
-  }, []);
+  }, [isNativeAndroid]);
 
   const speak = useCallback(
     (text: string, overrideLang?: AppLanguage) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) {
+      if (!text.trim()) return;
+      const targetLang = overrideLang || language;
+      const locale = TRANSLATIONS[targetLang].ttsLocale;
+
+      // Prefer native Android TextToSpeech on Capacitor APK for reliable offline te-IN / hi-IN audio
+      if (isNativeAndroid) {
+        setIsSpeaking(true);
+        void HeroTts.speak({ text, lang: locale, rate: 0.95 })
+          .then(() => setIsSpeaking(false))
+          .catch(() => {
+            // Fall back to WebView speechSynthesis if native TTS init not ready
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+              try {
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = locale;
+                u.rate = 0.95;
+                u.onend = () => setIsSpeaking(false);
+                u.onerror = () => setIsSpeaking(false);
+                window.speechSynthesis.speak(u);
+              } catch {
+                setIsSpeaking(false);
+              }
+            } else {
+              setIsSpeaking(false);
+            }
+          });
+        return;
+      }
+
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         return;
       }
       try {
         window.speechSynthesis.cancel();
-        const targetLang = overrideLang || language;
-        const locale = TRANSLATIONS[targetLang].ttsLocale;
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = locale;
         utterance.rate = 0.95;
@@ -260,7 +546,35 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         setIsSpeaking(false);
       }
     },
+    [language, isNativeAndroid]
+  );
+
+  const formatAlert = useCallback(
+    (input: StructuredAlertInput) => formatStructuredAlert(input, language),
     [language]
+  );
+
+  const translateFreeText = useCallback(
+    async (text: string, sourceLang?: AppLanguage, targetLang?: AppLanguage) => {
+      const target = targetLang || language;
+      const source = sourceLang || (target === 'en' ? 'te' : 'en');
+      if (!text.trim() || source === target) {
+        return { translatedText: text, engine: 'passthrough' };
+      }
+      if (isNativeAndroid) {
+        const res = await HeroOfflineTranslate.translate({
+          text,
+          sourceLang: source,
+          targetLang: target
+        });
+        return { translatedText: res.translatedText, engine: res.engine };
+      }
+      return {
+        translatedText: text,
+        engine: 'web_no_mlkit'
+      };
+    },
+    [language, isNativeAndroid]
   );
 
   const openOnboarding = useCallback(() => setIsOnboardingOpen(true), []);
@@ -282,12 +596,28 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       isSpeaking,
       speak,
       stopSpeaking,
+      formatAlert,
+      translateFreeText,
+      isNativeAndroid,
       isOnboardingOpen,
       openOnboarding,
       closeOnboarding,
       completeOnboarding
     }),
-    [language, setLanguage, isSpeaking, speak, stopSpeaking, isOnboardingOpen, openOnboarding, closeOnboarding, completeOnboarding]
+    [
+      language,
+      setLanguage,
+      isSpeaking,
+      speak,
+      stopSpeaking,
+      formatAlert,
+      translateFreeText,
+      isNativeAndroid,
+      isOnboardingOpen,
+      openOnboarding,
+      closeOnboarding,
+      completeOnboarding
+    ]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

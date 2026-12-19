@@ -49,7 +49,7 @@ export function GlobalAccessibilityControls() {
       <div
         role="region"
         aria-label="Language, voice assistance, and onboarding guide"
-        className="print:hidden fixed bottom-2 right-2 z-50 flex flex-wrap items-center justify-end gap-1 rounded-full bg-slate-900/92 text-white px-2 py-1 shadow-lg border border-slate-700/80 backdrop-blur max-w-[calc(100vw-16px)]"
+        className="print:hidden fixed bottom-20 sm:bottom-3 right-2 sm:right-3 z-50 flex flex-wrap items-center justify-end gap-1 rounded-full bg-slate-900/92 text-white px-2 py-1 shadow-lg border border-slate-700/80 backdrop-blur max-w-[calc(100vw-16px)]"
       >
         <Globe className="w-3.5 h-3.5 text-sky-400 hidden sm:inline ml-0.5" aria-hidden="true" />
         {LANG_OPTIONS.map((opt) => (
