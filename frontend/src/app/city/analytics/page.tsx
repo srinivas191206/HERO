@@ -92,15 +92,15 @@ export default function CityAnalyticsPage() {
 
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [windowAnchorMs] = useState<number>(() => Date.now());
   const filterPayload = useMemo(() => {
-    const now = Date.now();
     const days = windowPreset === '7d' ? 7 : windowPreset === '30d' ? 30 : windowPreset === '90d' ? 90 : null;
     return {
-      fromTs: days ? now - days * 86_400_000 : undefined,
+      fromTs: days ? windowAnchorMs - days * 86_400_000 : undefined,
       urgency: urgencyFilter,
       policeStationId: stationFilter
     };
-  }, [windowPreset, urgencyFilter, stationFilter]);
+  }, [windowPreset, urgencyFilter, stationFilter, windowAnchorMs]);
 
   const loadAnalytics = useCallback(
     async (opts?: { silent?: boolean; signal?: AbortSignal }) => {

@@ -88,8 +88,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    let watchId: number;
-
     const updateRealCoords = (position: GeolocationPosition) => {
       const now = position.timestamp || Date.now();
       const acc = typeof position.coords.accuracy === 'number' && Number.isFinite(position.coords.accuracy)
@@ -154,7 +152,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
     );
 
-    watchId = navigator.geolocation.watchPosition(
+    const watchId = navigator.geolocation.watchPosition(
       updateRealCoords,
       handleGeoError,
       {

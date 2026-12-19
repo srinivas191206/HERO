@@ -87,7 +87,7 @@ export default function ReceiverConsolePage() {
 
   const [alerts, setAlerts] = useState<NativeSmsAlertRow[]>([]);
   const [logs, setLogs] = useState<ReceiverDiagnosticLogEntry[]>([]);
-  const [healthCheck, setHealthCheck] = useState<ReceiverHealthCheckResult>({
+  const [healthCheck, setHealthCheck] = useState<ReceiverHealthCheckResult>(() => ({
     reachable: false,
     gatewayAuthorized: false,
     ingestionReady: false,
@@ -95,7 +95,7 @@ export default function ReceiverConsolePage() {
     checkedAt: Date.now(),
     statusCode: null,
     error: null
-  });
+  }));
 
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [isFlushing, setIsFlushing] = useState(false);

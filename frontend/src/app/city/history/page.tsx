@@ -45,6 +45,7 @@ export default function CityHistoryPage() {
 
   const [items, setItems] = useState<EnrichedIncidentRecord[]>([]);
   const [total, setTotal] = useState<number>(0);
+  const [renderedAtMs] = useState<number>(() => Date.now());
   const [page, setPage] = useState<number>(1);
   const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -291,7 +292,7 @@ export default function CityHistoryPage() {
       <div className="hidden print:block border border-slate-300 p-3 rounded text-xs space-y-1">
         <div className="font-bold">HERO City Historical Incident Report — {city?.name}</div>
         <div>
-          Operator: {authoritativeUser?.name} ({authoritativeUser?.role}) • Generated: {formatTimestamp(Date.now())}
+          Operator: {authoritativeUser?.name} ({authoritativeUser?.role}) • Generated: {formatTimestamp(renderedAtMs)}
         </div>
         <div>
           Filters: View={view}, Urgency={urgency}, Resolution={resolutionState}, Escalation={escalationStatus}, Total Matched={total}
