@@ -863,6 +863,27 @@ export class CloudSyncService {
         this.lastReachableCache = { ok: true, checkedAt: nowTs };
 
         if (officerSnapshots.length > 0) {
+          const localTeams = db.prepare(`
+            SELECT id, district_id, name, description, color
+            FROM teams WHERE district_id = ?
+          `).all(targetDistrict) as Array<{
+            id: string;
+            district_id: string;
+            name: string;
+            description: string | null;
+            color: string | null;
+          }>;
+          const validTeamIds = new Set(localTeams.map(t => t.id));
+          if (localTeams.length > 0) {
+            await postgrestUpsert('teams', localTeams.map(t => ({
+              id: t.id,
+              district_id: t.district_id,
+              name: t.name,
+              description: t.description ?? null,
+              color: t.color ?? '#0284C7'
+            })));
+          }
+
           const offRows = officerSnapshots.map((off: any) => ({
             id: off.id,
             badge_number: off.badgeNumber,
@@ -871,7 +892,7 @@ export class CloudSyncService {
             role: off.role || 'officer',
             status: off.status,
             battery: off.battery ?? 100,
-            team_id: off.teamId ?? null,
+            team_id: off.teamId && validTeamIds.has(off.teamId) ? off.teamId : null,
             district_id: targetDistrict,
             last_heartbeat: off.lastHeartbeat ?? nowTs,
             last_lat: off.location?.latitude ?? null,

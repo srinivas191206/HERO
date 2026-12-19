@@ -498,9 +498,16 @@ export default function CommandCenterDashboard() {
 
   if (isLoading || !user || (user.role !== 'dispatcher' && user.role !== 'state_admin')) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 font-sans text-xs uppercase tracking-widest text-slate-400">
-        <RefreshCw className="w-6 h-6 animate-spin text-sky-600 mb-2" />
+      <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 font-sans text-xs uppercase tracking-widest text-slate-400 min-h-screen gap-3">
+        <RefreshCw className="w-6 h-6 animate-spin text-sky-600" />
         <span>Authorizing District Command Portal...</span>
+        <button
+          type="button"
+          onClick={() => router.replace('/login')}
+          className="mt-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-[11px] font-bold normal-case tracking-normal cursor-pointer"
+        >
+          Return to Login
+        </button>
       </div>
     );
   }

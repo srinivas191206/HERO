@@ -100,9 +100,12 @@ export const SyncClient = {
     fetchImpl: typeof fetch = fetch
   ): Promise<{ valid: boolean; unauthorized?: boolean }> {
     if (!token) return { valid: false, unauthorized: true };
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
     try {
       const res = await fetchImpl(`${backendUrl}/api/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        ...(controller ? { signal: controller.signal } : {})
       });
       if (res.status === 401 || res.status === 403) {
         return { valid: false, unauthorized: true };
@@ -111,6 +114,8 @@ export const SyncClient = {
     } catch {
       // Network unreachable while offline -> preserve local session until online
       return { valid: true };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   },
 
