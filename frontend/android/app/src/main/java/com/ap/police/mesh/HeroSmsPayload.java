@@ -112,12 +112,16 @@ public class HeroSmsPayload {
 
             String trigger = parts[4].trim().isEmpty() ? "manual" : parts[4].trim();
             String userPhone = parts[5].trim();
-            if (userPhone.isEmpty() || "anonymous".equalsIgnoreCase(userPhone)) {
-                if (smsOriginatingAddress != null && !smsOriginatingAddress.trim().isEmpty()) {
-                    userPhone = smsOriginatingAddress.trim();
-                } else {
-                    userPhone = "anonymous";
-                }
+            String originTrimmed = smsOriginatingAddress != null ? smsOriginatingAddress.trim() : "";
+            String originDigits = originTrimmed.replaceAll("\\D", "");
+            String payloadDigits = userPhone.replaceAll("\\D", "");
+            boolean isGatewayOrEmpty = userPhone.isEmpty()
+                    || "anonymous".equalsIgnoreCase(userPhone)
+                    || payloadDigits.endsWith("9704915150");
+            if (isGatewayOrEmpty && originDigits.length() >= 7) {
+                userPhone = originTrimmed;
+            } else if (userPhone.isEmpty()) {
+                userPhone = !originTrimmed.isEmpty() ? originTrimmed : "anonymous";
             }
 
             long tsMs = unixTs < 100_000_000_000L ? unixTs * 1000L : unixTs;

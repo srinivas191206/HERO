@@ -275,23 +275,8 @@ public class HeroSmsRelayService extends Service {
                         lanThread.start();
                     }
 
-                    // 2. State Cloud authenticated REST upsert (works over 4G/5G whenever admin session token is active)
-                    boolean cloudPushed = false;
-                    if (!cloudUrl.isEmpty() && !cloudAnonKey.isEmpty() && cloudToken != null && !cloudToken.isEmpty()) {
-                        HttpAckResult restAck = pushToSupabaseAuthenticatedRest(cloudUrl, cloudAnonKey, cloudToken, payloadJson);
-                        if (restAck.acknowledged) {
-                            acknowledged = true;
-                            cloudPushed = true;
-                            if (restAck.incidentId != null && !restAck.incidentId.isEmpty()) {
-                                ackIncidentId = restAck.incidentId;
-                            }
-                        } else if (restAck.httpCode > 0 && restAck.httpCode != 401) {
-                            lastErr = "State Cloud HTTP " + restAck.httpCode;
-                        }
-                    }
-
-                    // 3. State Cloud public RPC (ingest_safewalk_sos)
-                    if (!cloudPushed && !cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
+                    // 2. State Cloud public RPC (ingest_safewalk_sos) — always runs server-side geo-routing
+                    if (!cloudUrl.isEmpty() && !cloudAnonKey.isEmpty()) {
                         HttpAckResult cloudAck = pushToSupabaseRpc(cloudUrl, cloudAnonKey, gatewayKey, payloadJson);
                         if (cloudAck.acknowledged) {
                             acknowledged = true;
@@ -303,7 +288,7 @@ public class HeroSmsRelayService extends Service {
                         }
                     }
 
-                    if (lanFuture != null) {
+                    if (lanFuture != null && (!acknowledged || lanFuture.isDone())) {
                         try {
                             HttpAckResult lanAck = lanFuture.get(1800, java.util.concurrent.TimeUnit.MILLISECONDS);
                             if (lanAck.acknowledged) {
@@ -380,6 +365,7 @@ public class HeroSmsRelayService extends Service {
                 if (item.idempotencyKey != null && !item.idempotencyKey.isEmpty()) {
                     obj.put("idempotencyKey", item.idempotencyKey);
                 }
+                sanitizeZeroCoordinates(obj);
                 return obj;
             }
         } catch (Exception ignored) {
@@ -387,9 +373,22 @@ public class HeroSmsRelayService extends Service {
         HeroSmsPayload parsed = HeroSmsPayload.parseHeroMessage(item.rawPayload, item.senderNumber, item.timestampMs);
         if (parsed == null) return null;
         try {
-            return parsed.withAlertId(item.alertId).toJson();
+            JSONObject obj = parsed.withAlertId(item.alertId).toJson();
+            sanitizeZeroCoordinates(obj);
+            return obj;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private static void sanitizeZeroCoordinates(JSONObject obj) {
+        if (obj == null) return;
+        double lat = obj.optDouble("lat", Double.NaN);
+        double lng = obj.optDouble("lng", Double.NaN);
+        if (!Double.isFinite(lat) || !Double.isFinite(lng)
+                || (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001)) {
+            obj.remove("lat");
+            obj.remove("lng");
         }
     }
 

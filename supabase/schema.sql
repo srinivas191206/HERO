@@ -462,6 +462,8 @@ create policy "state_admin_all_facilities" on public.facilities
   for all to authenticated using (public.is_state_admin()) with check (public.is_state_admin());
 alter table public.incidents add column if not exists escalated_at bigint;
 alter table public.incidents add column if not exists assigned_team_id text;
+alter table public.evidence add column if not exists assignment_id text;
+alter table public.evidence add column if not exists idempotency_key text;
 
 -- ============================================================================
 -- Unified Event, Incident Lifecycle, Verification, Dispatch & Timeline Tables

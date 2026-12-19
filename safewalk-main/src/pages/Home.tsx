@@ -87,6 +87,20 @@ const Home = () => {
   });
   useEffect(() => {
     latestCoordsRef.current = { lat: latitude, lng: longitude, accuracy, locationStatus };
+    if (
+      latitude != null &&
+      longitude != null &&
+      !(Math.abs(latitude) < 0.0001 && Math.abs(longitude) < 0.0001)
+    ) {
+      try {
+        localStorage.setItem(
+          'safewalk_last_known_coords',
+          JSON.stringify({ lat: latitude, lng: longitude, accuracy, ts: Date.now() })
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
   }, [latitude, longitude, accuracy, locationStatus]);
 
   const isOnlineRef = useRef<boolean>(isOnline);
@@ -399,6 +413,53 @@ const Home = () => {
     const alertId = crypto.randomUUID();
     const gatewayNumber = getHeroGatewayNumber();
 
+    // Ensure fresh or last-known GPS coordinates before building SOS payloads
+    let resolvedLat = latitude;
+    let resolvedLng = longitude;
+    let resolvedAccuracy = accuracy;
+    let resolvedLocationStatus: LocationStatus = locationStatus;
+
+    const isMissingOrZero = (la: number | null, ln: number | null) =>
+      la == null || ln == null || (Math.abs(la) < 0.0001 && Math.abs(ln) < 0.0001);
+
+    if (isMissingOrZero(resolvedLat, resolvedLng)) {
+      try {
+        const fresh = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: true,
+          timeout: 3500,
+          maximumAge: 60000
+        });
+        if (!isMissingOrZero(fresh.coords.latitude, fresh.coords.longitude)) {
+          resolvedLat = fresh.coords.latitude;
+          resolvedLng = fresh.coords.longitude;
+          resolvedAccuracy = typeof fresh.coords.accuracy === 'number' ? fresh.coords.accuracy : null;
+          resolvedLocationStatus =
+            resolvedAccuracy != null && resolvedAccuracy > 100 ? 'inaccurate' : 'available';
+          latestCoordsRef.current = {
+            lat: resolvedLat,
+            lng: resolvedLng,
+            accuracy: resolvedAccuracy,
+            locationStatus: resolvedLocationStatus
+          };
+        }
+      } catch {
+        try {
+          const cachedRaw = localStorage.getItem('safewalk_last_known_coords');
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (!isMissingOrZero(cached?.lat ?? null, cached?.lng ?? null)) {
+              resolvedLat = Number(cached.lat);
+              resolvedLng = Number(cached.lng);
+              resolvedAccuracy = typeof cached.accuracy === 'number' ? cached.accuracy : null;
+              resolvedLocationStatus = 'available';
+            }
+          }
+        } catch {
+          // ignore cache parse errors
+        }
+      }
+    }
+
     // Start Voice Recording evidence
     try {
       const { value: hasPermission } = await VoiceRecorder.hasAudioRecordingPermission();
@@ -467,10 +528,10 @@ const Home = () => {
       userId,
       userPhone,
       trigger: currentTrigger,
-      latitude,
-      longitude,
-      locationAccuracy: accuracy,
-      locationStatus,
+      latitude: resolvedLat,
+      longitude: resolvedLng,
+      locationAccuracy: resolvedAccuracy,
+      locationStatus: resolvedLocationStatus,
       timestamp: new Date(capturedNowMs).toISOString(),
       capturedAtMs: capturedNowMs,
       idempotencyKey: initialIdempotencyKey,
@@ -479,12 +540,16 @@ const Home = () => {
       deliveryState: 'sending',
       status: 'pending',
       offlineQueued: !isOnline,
-      message: `🆘 [HELP NEEDED] - Safety Net Alert!\n${userName} is in an emergency.\n\n📍 Live Location: ${getGoogleMapsLink() || `Location ${locationStatus}`}\n\n🕒 Time: ${new Date(capturedNowMs).toLocaleString()}`,
+      message: `🆘 [HELP NEEDED] - Safety Net Alert!\n${userName} is in an emergency.\n\n📍 Live Location: ${
+        resolvedLat != null && resolvedLng != null
+          ? `https://maps.google.com/?q=${resolvedLat.toFixed(6)},${resolvedLng.toFixed(6)}`
+          : getGoogleMapsLink() || `Location ${resolvedLocationStatus}`
+      }\n\n🕒 Time: ${new Date(capturedNowMs).toLocaleString()}`,
       logEntries: [
         {
           timestamp: new Date(capturedNowMs).toISOString(),
-          latitude,
-          longitude,
+          latitude: resolvedLat,
+          longitude: resolvedLng,
           event: `SOS Triggered via ${currentTrigger} (Alert ID: ${alertId})`
         }
       ]
@@ -495,8 +560,8 @@ const Home = () => {
 
     const gatewayPayload = formatHeroSosPayload({
       alertId,
-      lat: latitude,
-      lng: longitude,
+      lat: resolvedLat,
+      lng: resolvedLng,
       trigger: currentTrigger,
       userPhone,
       unixTimestamp
@@ -541,16 +606,16 @@ const Home = () => {
       if (isOnline) {
         const httpRes = await sendHeroSosHttpPing({
           alertId,
-          lat: latitude,
-          lng: longitude,
+          lat: resolvedLat,
+          lng: resolvedLng,
           trigger: currentTrigger,
           userPhone,
           timestamp: capturedNowMs,
           capturedAt: capturedNowMs,
           status: 'ping',
           idempotencyKey: initialIdempotencyKey,
-          locationAccuracy: accuracy,
-          locationStatus
+          locationAccuracy: resolvedAccuracy,
+          locationStatus: resolvedLocationStatus
         });
         if (httpRes.ok && httpRes.acknowledged) {
           httpsConfirmed = true;

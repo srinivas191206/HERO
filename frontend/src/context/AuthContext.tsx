@@ -12,10 +12,11 @@ import { resolveAutoBackendUrl } from '../services/network/autoBackendDiscovery'
 const getBackendUrl = () => {
   if (typeof window !== 'undefined') {
     const savedIp = localStorage.getItem('tactical_server_ip');
-    if (savedIp) {
-      return `http://${savedIp}:5001`;
+    if (savedIp && savedIp.trim()) {
+      const cleanIp = savedIp.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+      if (cleanIp) return `http://${cleanIp}:5001`;
     }
-    const hostname = window.location.hostname;
+    const hostname = window.location.hostname || 'localhost';
     return `http://${hostname}:5001`;
   }
   return 'http://localhost:5001';
@@ -179,9 +180,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (discovered && discovered !== primaryUrl) {
           response = await attemptLoginFetch(discovered);
         } else {
-          throw primaryErr instanceof Error && primaryErr.name === 'AbortError'
-            ? new Error(`Connection to ${primaryUrl} timed out. Ensure HERO Backend (:5001) is running.`)
-            : primaryErr;
+          throw new Error(
+            `Cannot reach HERO Backend (${primaryUrl}). Ensure Mac & phone are on the same Wi-Fi without AP isolation.`
+          );
         }
       }
 

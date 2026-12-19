@@ -267,12 +267,16 @@ export default function LoginPage() {
     );
   });
 
+  const normalizeHostInput = (raw: string) =>
+    raw.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+
   const saveServerIp = () => {
     if (typeof window === 'undefined') return;
-    const cleanIp = customIp.trim();
+    const cleanIp = normalizeHostInput(customIp);
     if (cleanIp) {
       localStorage.setItem('tactical_server_ip', cleanIp);
-      setIpSavedMessage('Server IP saved! Reloading...');
+      setCustomIp(cleanIp);
+      setIpSavedMessage(`Server IP (${cleanIp}) saved! Reloading...`);
     } else {
       localStorage.removeItem('tactical_server_ip');
       setIpSavedMessage('Reset to Default! Reloading...');
@@ -325,6 +329,10 @@ export default function LoginPage() {
 
     try {
       if (typeof window !== 'undefined') {
+        const cleanIp = normalizeHostInput(customIp);
+        if (connectionMode === 'local' && cleanIp) {
+          localStorage.setItem('tactical_server_ip', cleanIp);
+        }
         if (rememberDevice) {
           localStorage.setItem('hero_remember_device', '1');
           localStorage.setItem('hero_remembered_identifier', badgeNumber.trim());

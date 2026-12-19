@@ -1,6 +1,7 @@
 // Automatic HERO District Command Node discovery for Desktop (Electron) & Mobile (USB adb reverse + Wi-Fi LAN)
 
-const DEFAULT_LAN_FALLBACK_HOST = process.env.NEXT_PUBLIC_DEV_LAN_IP || '192.168.29.70';
+const DEFAULT_LAN_FALLBACK_HOST = process.env.NEXT_PUBLIC_DEV_LAN_IP || '192.168.1.33';
+const EXTRA_LAN_CANDIDATES = ['192.168.1.33', '192.168.1.16', '10.104.4.253'];
 
 async function probeHealth(baseUrl: string, timeoutMs = 1300): Promise<boolean> {
   if (typeof fetch === 'undefined') return false;
@@ -51,24 +52,28 @@ export function getCandidateBackendUrls(): string[] {
   if (DEFAULT_LAN_FALLBACK_HOST) {
     pushUnique(`http://${DEFAULT_LAN_FALLBACK_HOST}:5001`);
   }
+  for (const ip of EXTRA_LAN_CANDIDATES) {
+    pushUnique(`http://${ip}:5001`);
+  }
 
   return candidates;
 }
 
 export async function resolveAutoBackendUrl(): Promise<string | null> {
   const candidates = getCandidateBackendUrls();
-  for (const url of candidates) {
-    const ok = await probeHealth(url, 1200);
-    if (ok) {
-      if (typeof window !== 'undefined') {
-        try {
-          const parsed = new URL(url);
-          localStorage.setItem('tactical_server_ip', parsed.hostname);
-          localStorage.setItem('hero_receiver_backend_url', url);
-        } catch {}
-      }
-      return url;
+  const checks = await Promise.all(
+    candidates.map(async url => ((await probeHealth(url, 1200)) ? url : null))
+  );
+  const matched = checks.find((u): u is string => Boolean(u)) || null;
+  if (matched) {
+    if (typeof window !== 'undefined') {
+      try {
+        const parsed = new URL(matched);
+        localStorage.setItem('tactical_server_ip', parsed.hostname);
+        localStorage.setItem('hero_receiver_backend_url', matched);
+      } catch {}
     }
+    return matched;
   }
   return null;
 }

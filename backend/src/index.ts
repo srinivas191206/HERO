@@ -55,24 +55,27 @@ export function createHeroApp() {
     next();
   });
 
-  // SEC-03: CORS origin allowlist from env var (defaults to known local origins in development)
+  // SEC-03: CORS origin allowlist (always allows local loopback, LAN subnets, and Capacitor/Electron origins)
   const allowedOrigins: string[] = process.env.HERO_ALLOWED_ORIGINS
     ? process.env.HERO_ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
-    : ['http://localhost:3000', 'http://localhost:5001', 'capacitor://localhost', 'http://localhost'];
+    : ['http://localhost:3000', 'http://localhost:3005', 'http://127.0.0.1:3005', 'http://localhost:5001', 'capacitor://localhost', 'http://localhost', 'https://localhost'];
 
   app.use(cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (e.g. Capacitor native webview, Electron, curl tools, mobile apps)
       if (!origin) return callback(null, true);
       if (allowedOrigins.includes(origin)) return callback(null, true);
-      // In non-production, also allow any localhost or LAN origin for development convenience
-      if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(origin)) {
+      // Allow any localhost, loopback, or private LAN IP (192.168.x, 10.x, 172.16-31.x) for offline router mode
+      if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(origin)) {
+        return callback(null, true);
+      }
+      if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
         return callback(null, true);
       }
       callback(new Error(`CORS: origin '${origin}' is not permitted.`));
     },
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-hero-gateway-key']
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-hero-gateway-key', 'x-hero-device-id', 'x-requested-with']
   }));
 
   app.use(express.json({ limit: '10mb' }));
