@@ -336,7 +336,7 @@ Once the validation certificate files are provided, they will be placed under `d
 - [System Architecture](docs/PROJECT_ARCHITECTURE.md) · [Directory Map](docs/DIRECTORY_STRUCTURE.md) · [Data Flow](docs/DATA_FLOW.md)
 - [Feature Matrix](docs/FEATURE_IMPLEMENTATION.md) · [API Reference](docs/API_REFERENCE.md) · [Technology Stack](docs/TECHNOLOGY_STACK.md)
 - [Setup & Execution](docs/SETUP_AND_EXECUTION.md) · [Security & Compliance](docs/SECURITY_AND_COMPLIANCE.md) · [Testing & Validation](docs/TESTING_AND_VALIDATION.md)
-- [Master Technical Validation Report](docs/HERO_MASTER_TECHNICAL_VALIDATION_REPORT.md) · [Test Coverage Matrix](docs/HERO_TEST_COVERAGE_MATRIX.md) · [Technical Improvements](docs/TECHNICAL_IMPROVEMENTS.md)
+- [Master Technical Validation Report](docs/HERO_MASTER_TECHNICAL_VALIDATION_REPORT.md) · [Test Coverage Matrix](docs/HERO_TEST_COVERAGE_MATRIX.md) · [Technical Improvements](docs/TECHNICAL_IMPROVEMENTS.md) · [Feasibility & Compliance Assessment](docs/FEASIBILITY_AND_COMPLIANCE_ASSESSMENT.md)
 - [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
 ---
