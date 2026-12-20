@@ -33,7 +33,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  output: 'export',
+  // Enable static export only for production builds so dynamic routes (e.g. /city/incidents/[id]) work in `next dev`.
+  ...(process.env.NODE_ENV === 'production' ? { output: 'export' } : {}),
   images: {
     unoptimized: true,
   },

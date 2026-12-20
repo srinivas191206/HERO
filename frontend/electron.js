@@ -12,9 +12,13 @@ let backendProcess = null;
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.geojson': 'application/geo+json; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -78,14 +82,19 @@ function startOfflineStaticServer(outDir) {
       let targetPath = path.resolve(resolvedOutDir, `.${relativePath.startsWith('/') ? relativePath : `/${relativePath}`}`);
 
       // Handle Next.js static export clean routes: /command -> /command.html, /admin -> /admin.html, etc.
+      let statusCode = 200;
       if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
         const htmlCandidate = path.resolve(resolvedOutDir, `.${relativePath.replace(/\/$/, '')}.html`);
+        const incidentPlaceholder = path.join(resolvedOutDir, 'city', 'incidents', 'placeholder.html');
         if (fs.existsSync(htmlCandidate)) {
           targetPath = htmlCandidate;
         } else if (fs.existsSync(path.join(targetPath, 'index.html'))) {
           targetPath = path.join(targetPath, 'index.html');
+        } else if (/^\/city\/incidents\/[^/]+\/?$/.test(relativePath) && fs.existsSync(incidentPlaceholder)) {
+          targetPath = incidentPlaceholder;
         } else {
           targetPath = path.join(resolvedOutDir, '404.html');
+          statusCode = 404;
         }
       }
 
@@ -97,7 +106,7 @@ function startOfflineStaticServer(outDir) {
       }
 
       const ext = path.extname(targetPath).toLowerCase();
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      res.writeHead(statusCode, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
       fs.createReadStream(targetPath).pipe(res);
     });
 

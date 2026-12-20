@@ -51,10 +51,13 @@ const server = http.createServer((req, res) => {
   let statusCode = 200;
   if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
     const htmlCandidate = path.resolve(RESOLVED_OUT_DIR, `.${rel.replace(/\/$/, '')}.html`);
+    const incidentPlaceholder = path.join(RESOLVED_OUT_DIR, 'city', 'incidents', 'placeholder.html');
     if (fs.existsSync(htmlCandidate)) {
       target = htmlCandidate;
     } else if (fs.existsSync(path.join(target, 'index.html'))) {
       target = path.join(target, 'index.html');
+    } else if (/^\/city\/incidents\/[^/]+\/?$/.test(rel) && fs.existsSync(incidentPlaceholder)) {
+      target = incidentPlaceholder;
     } else {
       target = path.join(RESOLVED_OUT_DIR, '404.html');
       statusCode = 404;

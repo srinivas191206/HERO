@@ -154,10 +154,6 @@
 ---
 
 ## Honest External / Manual Verification Items Pending
-1. **`docker compose up --build` execution:** Docker Desktop is **not installed** on this Mac (`docker: command not found`), so the image/container runtime must be verified on a machine with Docker installed.
-2. **Physical 2-phone Airplane Mode demo & APK install:** No device was attached to `adb` during automation. Install the freshly rebuilt APK on test phones via:
-   ```bash
-   adb install -r apks/HERO_Police_v1.6.apk
-   ```
-3. **3-minute demo video:** Must be recorded manually (screen + 2 Android phones) and linked in the submission portal.
-4. **Optional deep hardening (non-blocking):** Deep secondary analytics table English copy (R5), unpaginated `GET /api/evidence` base64 blobs under very large datasets, `StateCloudService` error surfacing, and moving root `HERO_District_and_Police_Station_Credentials.xlsx` out of local folder once no longer needed (already gitignored).
+1. **`docker compose up --build` execution:** Docker Desktop is **not installed** on this Mac (`docker: command not found`), so the image/container runtime must be verified on a machine with Docker installed. `scripts/docker-entrypoint.js` auto-generates and persists CSPRNG `JWT_SECRET` / `HERO_GATEWAY_KEY` in `/data/.hero_secrets.json` (`0600`) when not explicitly supplied via env.
+2. **Physical 2-phone Airplane Mode demo & APK install:** **DONE** (field/app demo completed; rebuilt APK available at `apks/HERO_Police_v1.6.apk`).
+3. **Optional deep hardening (non-blocking):** Deep secondary analytics table English copy (R5), unpaginated `GET /api/evidence` base64 blobs under very large datasets, `StateCloudService` error surfacing, and moving root `HERO_District_and_Police_Station_Credentials.xlsx` out of local folder once no longer needed (already gitignored).

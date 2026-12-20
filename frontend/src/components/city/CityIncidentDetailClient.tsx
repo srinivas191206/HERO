@@ -69,7 +69,15 @@ export const CityIncidentDetailClient: React.FC = () => {
       setResolvedId(rawParamId);
     } else if (typeof window !== 'undefined') {
       const q = new URLSearchParams(window.location.search).get('id');
-      if (q) setResolvedId(q);
+      if (q) {
+        setResolvedId(q);
+      } else {
+        const m = window.location.pathname.match(/^\/city\/incidents\/([^/?#]+)\/?$/);
+        if (m?.[1]) {
+          const seg = decodeURIComponent(m[1]);
+          if (seg && seg !== 'placeholder') setResolvedId(seg);
+        }
+      }
     }
   }, [rawParamId]);
 

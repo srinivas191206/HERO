@@ -20,5 +20,6 @@ COPY --from=backend-build /app/backend/node_modules ./backend/node_modules
 COPY --from=backend-build /app/backend/package.json ./backend/package.json
 COPY --from=frontend-build /app/frontend/out ./frontend/out
 COPY scripts/serve-offline.js ./scripts/serve-offline.js
+COPY scripts/docker-entrypoint.js ./scripts/docker-entrypoint.js
 EXPOSE 5001 3005
-CMD ["node", "-e", "const {spawn}=require('child_process');const b=spawn('node',['backend/dist/index.js'],{stdio:'inherit'});const w=spawn('node',['scripts/serve-offline.js'],{stdio:'inherit'});const stop=(sig)=>{b.kill(sig);w.kill(sig);};process.on('SIGTERM',()=>stop('SIGTERM'));process.on('SIGINT',()=>stop('SIGINT'));const onExit=(code)=>{stop('SIGTERM');process.exit(code??1);};b.on('exit',onExit);w.on('exit',onExit);"]
+CMD ["node", "scripts/docker-entrypoint.js"]

@@ -9,8 +9,8 @@ services:
       - PORT=5001
       - HERO_WEB_PORT=3005
       - NODE_ENV=production
-      - JWT_SECRET=${JWT_SECRET:-change-me-in-production-hero-jwt}
-      - HERO_GATEWAY_KEY=${HERO_GATEWAY_KEY:-change-me-in-production-gateway-key}
+      - JWT_SECRET=${JWT_SECRET:-}
+      - HERO_GATEWAY_KEY=${HERO_GATEWAY_KEY:-}
       - DISTRICT_ID=${DISTRICT_ID:-d_eluru}
       - HERO_DB_PATH=/data/hero.db
       - HERO_GIS_DATA_DIR=/app/frontend/out/gis-3d/data
