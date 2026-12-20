@@ -1,3 +1,4 @@
+
 # Testing, Validation, and Known Limitations
 
 All build and test results below were **executed directly** after cross-platform Windows build/teardown fixes, R2 priority & simulation implementation (`R2PriorityService.ts`, `scripts/r2_engine.py`, `r2PriorityAllocation.test.ts`), R5 multi-portal localization, and Lighthouse accessibility verification.
