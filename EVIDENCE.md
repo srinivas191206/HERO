@@ -17,7 +17,7 @@
 | **R3: Command dashboard & broadcasts** | 7 | **PASS** | `r3r4Validation.test.ts`, `BroadcastPanel.tsx`, `AfterActionPdfService.ts` (City/District/Station PDF), Shift Log & Audit Trail | [`evidence_socketio_scaling.png`](docs/assets/evidence_socketio_scaling.png) + `HWA26-F5C9_docs.pdf` (R3) | *Add `MM:SS–MM:SS`* |
 | **R4: RBAC & incident/location data protection** | 7 | **PASS** | `authorization.test.ts`, `prompt19Security.test.ts`, `r3r4Validation.test.ts`, bcrypt + HS256 JWT + `express-rate-limit` (`429`) + `audit_logs` | See `HWA26-F5C9_docs.pdf` (R4 section) | *Add `MM:SS–MM:SS`* |
 | **R5: Telugu/Hindi, TTS, 360 px & onboarding** | 5 | **PASS** | Lighthouse Accessibility **100 / 100** (`/login` & `/receiver`, 0 failed audits), 360 × 800 px **5 / 5 PASS**, `I18nContext.tsx`, `HeroTtsPlugin.java` | See `HWA26-F5C9_docs.pdf` (R5 section) | *Add `MM:SS–MM:SS`* |
-| **NFR: Performance, tests & 1-command setup** | 4 | **PASS** | `npm run test:all` **99 / 99** (`82.21%` backend line coverage), `perf-check.mjs` **p95 = 8.55 ms**, `Dockerfile` + `.dockerignore` + `docker-compose.yml` + offline launchers | [`evidence_socketio_scaling.png`](docs/assets/evidence_socketio_scaling.png) + `HWA26-F5C9_docs.pdf` (NFR) | *Add `MM:SS–MM:SS`* |
+| **NFR: Performance, tests & 1-command setup** | 4 | **PASS** | `npm run test:all` **99 / 99** (`82.21%` backend line coverage), `perf-check.mjs` **p95 = 8.55 ms**, offline launchers (`start_hero_offline.bat` / `.command`) | [`evidence_socketio_scaling.png`](docs/assets/evidence_socketio_scaling.png) + `HWA26-F5C9_docs.pdf` (NFR) | *Add `MM:SS–MM:SS`* |
 
 ---
 
@@ -88,7 +88,7 @@
 | :--- | :--- | :--- |
 | **1. Multi-role login & `403` enforcement** | [`permissions.ts`](backend/src/auth/permissions.ts), [`authMiddleware.ts`](backend/src/middleware/authMiddleware.ts) | 6 roles (`officer`, `station_commander`, `city_dispatcher`, `city_commander`, `dispatcher`, `state_admin`), pinned `HS256` JWT + live SQLite scope hydration. Verified in `authorization.test.ts`, `prompt19Security.test.ts`, and `r3r4Validation.test.ts` (incl. R2 & PDF endpoints). |
 | **2. Input validation, rate limiting (`429`), safe errors** | [`backend/src/index.ts`](backend/src/index.ts), [`backend/.env.example`](backend/.env.example) | Global `/api` limiter (`HERO_RATE_LIMIT_MAX` configurable; defaults 1000/15m prod, 5000/15m dev) + strict `/api/auth/login` (10/15m → `429`). Global error handler returns clean JSON without stack traces (`r3r4Validation.test.ts` verifies malformed JSON → `400`). |
-| **3. Data protection (bcrypt, `.env`, no leaks)** | [`db.ts`](backend/src/config/db.ts), [`auth.ts`](backend/src/routes/auth.ts), [`.gitignore`](.gitignore), [`.dockerignore`](.dockerignore) | `bcryptjs` cost 10 password/PIN hashing; `.env`, `.env.local`, `*.db`, and credentials Excel gitignored & excluded from Docker context; no `pin_hash` leaks in API responses; production enforces `JWT_SECRET` and disables dev gateway fallback; Supabase `message_receipts` RLS enabled. |
+| **3. Data protection (bcrypt, `.env`, no leaks)** | [`db.ts`](backend/src/config/db.ts), [`auth.ts`](backend/src/routes/auth.ts), [`.gitignore`](.gitignore) | `bcryptjs` cost 10 password/PIN hashing; `.env`, `.env.local`, `*.db`, and credentials Excel gitignored; no `pin_hash` leaks in API responses; production enforces `JWT_SECRET` and disables dev gateway fallback; Supabase `message_receipts` RLS enabled. |
 | **4. Audit log viewable by admin** | [`AuditService.ts`](backend/src/services/audit/AuditService.ts), [`StateGovernanceSection.tsx`](frontend/src/components/admin/StateGovernanceSection.tsx) | All critical actions logged with `user_id`, `timestamp`, `action`, `ip_address`; viewable in `/admin` (Statewide Audit), `/command`, and `/station`. |
 
 ---
@@ -135,7 +135,6 @@
 - **Production Builds & Lint:** `npm --prefix backend run build` (**0 errors**), `npm --prefix frontend run build` (**22/22 routes**), `safewalk-main` ESLint (**0 errors**), modified frontend ESLint (**0 errors**).
 
 ### 4. One-Command Setup & Packaging Fixes
-- [`Dockerfile`](Dockerfile), [`.dockerignore`](.dockerignore), [`docker-compose.yml`](docker-compose.yml) — added `.dockerignore` (excludes 4 GB of local `node_modules`/builds/DBs/APKs/`.env`), removed unused `"kurnool-police-monorepo": "file:.."` from `frontend/package.json` so `npm ci` works cleanly in Docker & CI, added Node process supervisor with `SIGTERM`/`SIGINT` forwarding, added Alpine native build tools for `better-sqlite3`, added `HERO_GIS_DATA_DIR=/app/frontend/out/gis-3d/data`, and extended healthcheck to check both `:5001/health` and `:3005/login`.
 - [`scripts/serve-offline.js`](scripts/serve-offline.js) — fixed HTTP `404` status code on missing routes and added `.wasm`/`.mjs`/`.glb`/`.gltf` MIME types for offline Cesium 3D GIS.
 - One-command launchers: [`start_hero_offline.command`](start_hero_offline.command) (macOS), [`start_hero_offline.bat`](start_hero_offline.bat) (Windows), and [`README.md`](README.md) (architecture diagram, run steps, env vars, test commands).
 
@@ -154,6 +153,5 @@
 ---
 
 ## Honest External / Manual Verification Items Pending
-1. **`docker compose up --build` execution:** **Verified on a separate laptop with Docker installed** (Docker Desktop is not installed on this Mac). Note: after commit `1b81073` added `scripts/docker-entrypoint.js` (auto-generated persistent CSPRNG `JWT_SECRET` / `HERO_GATEWAY_KEY` in `/data/.hero_secrets.json`, mode `0600`), pull and run `docker compose up --build` once more on that laptop to confirm the updated entrypoint.
-2. **Physical 2-phone Airplane Mode demo & APK install:** **DONE** (field/app demo completed; rebuilt APK available at `apks/HERO_Police_v1.6.apk`).
-3. **Optional deep hardening (non-blocking):** Deep secondary analytics table English copy (R5), unpaginated `GET /api/evidence` base64 blobs under very large datasets, `StateCloudService` error surfacing, and moving root `HERO_District_and_Police_Station_Credentials.xlsx` out of local folder once no longer needed (already gitignored).
+1. **Physical 2-phone Airplane Mode demo & APK install:** **DONE** (field/app demo completed; rebuilt APK available at `apks/HERO_Police_v1.6.apk`).
+2. **Optional deep hardening (non-blocking):** Deep secondary analytics table English copy (R5), unpaginated `GET /api/evidence` base64 blobs under very large datasets, `StateCloudService` error surfacing, and moving root `HERO_District_and_Police_Station_Credentials.xlsx` out of local folder once no longer needed (already gitignored).

@@ -234,18 +234,7 @@ Start the local SQLite server and static frontend bundle:
 </details>
 
 <details>
-<summary><strong>🐳 Option C — Containerized Node (Docker Compose)</strong></summary>
-
-```bash
-docker compose up --build
-```
-
-Publishes ports `5001` and `3005` with persistent SQLite storage mounted at `/data/hero.db`.
-
-</details>
-
-<details>
-<summary><strong>🖥️ Option D — Electron Desktop &amp; Standalone Subprojects</strong></summary>
+<summary><strong>🖥️ Option C — Electron Desktop &amp; Standalone Subprojects</strong></summary>
 
 ```bash
 # Electron desktop app

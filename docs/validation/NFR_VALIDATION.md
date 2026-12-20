@@ -36,9 +36,4 @@ Chart: [`evidence_socketio_scaling.png`](../assets/evidence_socketio_scaling.png
 
 ## 3. One-Command Setup & Packaging
 
-- **Docker:** [`Dockerfile`](../../Dockerfile), [`.dockerignore`](../../.dockerignore), [`docker-compose.yml`](../../docker-compose.yml), [`scripts/docker-entrypoint.js`](../../scripts/docker-entrypoint.js) (auto-generated persistent CSPRNG secrets in `/data/.hero_secrets.json`, healthcheck on `:5001/health` and `:3005/login`).
 - **Offline Launchers:** [`start_hero_offline.command`](../../start_hero_offline.command) (macOS), [`start_hero_offline.bat`](../../start_hero_offline.bat) (Windows), and [`scripts/serve-offline.js`](../../scripts/serve-offline.js).
-
-## 4. Known Limitations
-
-- Docker Compose build/run was verified on a separate host with Docker installed; Docker Desktop is not installed on this local Mac.

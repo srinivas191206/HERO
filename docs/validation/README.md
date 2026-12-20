@@ -22,7 +22,7 @@
 
 Each report separates:
 - **Directly verified live** on the current checkout (automated tests, builds, `perf-check.mjs`, `scripts/r2_engine.py`, APK SHA-256, lint, static-export HTTP checks).
-- **Previously recorded / external** (Lighthouse, 360×800 viewport check, Socket.IO multi-device scaling benchmark, OR-Tools PDF run, physical 2-phone Airplane Mode demo, Docker Compose run on a separate host).
+- **Previously recorded / external** (Lighthouse, 360×800 viewport check, Socket.IO multi-device scaling benchmark, OR-Tools PDF run, physical 2-phone Airplane Mode demo).
 - **Known limitations & honest caveats** (model assumptions, dev fallbacks, secondary analytics English strings, and missing manual artifacts like demo video timestamps).
 
 ## Reproducing All Checks

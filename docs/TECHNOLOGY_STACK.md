@@ -1,6 +1,6 @@
 # Technology Stack
 
-Every dependency and technology listed below was verified directly from the repository's `package.json` manifests, `build.gradle`, `Dockerfile`, `docker-compose.yml`, and source imports.
+Every dependency and technology listed below was verified directly from the repository's `package.json` manifests, `build.gradle`, and source imports.
 
 ---
 
@@ -81,7 +81,6 @@ Every dependency and technology listed below was verified directly from the repo
 | :--- | :--- | :--- |
 | **Supabase PostgreSQL** | `supabase/schema.sql`, `migrations/` | Statewide relational store, RLS helper functions, `ingest_safewalk_sos` RPC |
 | **Supabase Edge Functions (Deno/TS)** | `supabase/functions/district-sync/index.ts` | Authenticated District Node ↔ State Cloud bidirectional sync endpoint |
-| **Docker & Docker Compose** | `Dockerfile`, `docker-compose.yml` | Containerized command node (`5001` API + `3005` web UI) with persistent `/data/hero.db` volume |
 | **Vercel** | `frontend/vercel.json`, `safewalk-main/vercel.json` | Optional static web & serverless hosting |
 | **concurrently** | Root `package.json` (`^8.2.2`) | Runs `backend` and `frontend` dev servers together via `npm run dev` |
 

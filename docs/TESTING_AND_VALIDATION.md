@@ -15,7 +15,6 @@ All build and test results below were **executed directly** after cross-platform
 | **Lighthouse Accessibility** | `npx lighthouse <url> --only-categories=accessibility` | **PASS (100 / 100)** | Verified against `scripts/serve-offline.js` static export on `/login` (**100**, 0 failing audits) and `/receiver` (**100**, 0 failing audits); 360 × 800 px check **5/5 PASS** |
 | **Frontend Typecheck & Build** | `npx --prefix frontend tsc --noEmit` & `npm run build --prefix frontend` | **PASS** | Zero TypeScript errors; `22/22` static routes exported cleanly |
 | **Frontend & SafeWalk ESLint** | `npm run lint --prefix frontend` & `npm run lint --prefix safewalk-main` | **PASS (0 errors)** | Both apps pass ESLint with 0 errors |
-| **Docker Compose Setup** | `Dockerfile`, `docker-compose.yml` | **Configured** | Not built locally in this environment (no Docker daemon executed) |
 
 **Total automated tests passing:** **99 / 99** (`77` backend + `16` frontend + `6` SafeWalk).
 
