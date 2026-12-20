@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HERO Unified Command & Field Frontend (`frontend/`)
 
-## Getting Started
+This Next.js 16 App Router workspace builds the static web bundle (`frontend/out/`), the Electron desktop shell (`frontend/electron.js`), and the Capacitor 8 Android applications (`police` and `receiver` flavors).
 
-First, run the development server:
+## Included Portals
+
+- **State (`/admin`)** — Statewide oversight, hierarchy provisioning, and audit log viewer
+- **District (`/command`)** — Cross-city live map, disaster intelligence panels, and district analytics
+- **City (`/city/*`)** — Triage queue, R2 allocation workbench, dispatch management, escalations, and 2D/3D GIS
+- **Station (`/station`)** — Station workspace, broadcast receipt tracking, shift log, and After-Action PDFs
+- **Officer (`/officer`)** — Offline incident capture, mission queue, and Nearby Connections `P2P_CLUSTER` relay
+- **Receiver (`/receiver`)** — Automated `HERO-SOS|` SMS gateway console and diagnostics
+- **3D GIS (`/explorer-3d`)** — Embedded CesiumJS 3D explorer served from `public/gis-3d/`
+
+## Commands
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev       # Start Next.js dev server on http://localhost:3005
+npm run build     # Export static bundle to frontend/out/
+npm test          # Compile core TS services/utils and run tests/*.test.mjs (16/16)
+npm run lint      # Run ESLint
+npm run electron:start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See the root [README.md](../README.md) and [docs/SETUP_AND_EXECUTION.md](../docs/SETUP_AND_EXECUTION.md) for full monorepo setup.
