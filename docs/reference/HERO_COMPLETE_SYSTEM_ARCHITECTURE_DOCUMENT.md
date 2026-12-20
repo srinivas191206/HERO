@@ -1,7 +1,7 @@
 # HERO — COMPLETE SYSTEM ARCHITECTURE DOCUMENT
 
 **Project:** HERO — Hybrid Emergency Response & Operations  
-**Repository Root:** `/Users/thaladasrinivas/Downloads/Eluru-police-main`  
+**Repository Root:** `<repo-root>`  
 **Audit Date:** 2026-12-17  
 **Scope:** Evidence-based architectural reconstruction across all seven applications, shared backend, databases, real-time messaging, GIS/mapping, offline synchronization, and security trust boundaries. No source code, configurations, or databases were modified.
 

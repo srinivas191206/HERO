@@ -1,7 +1,7 @@
 # HERO — COMPLETE TECHNOLOGY STACK DISCOVERY & REPOSITORY AUDIT
 
 **Project:** HERO — Hybrid Emergency Response & Operations  
-**Repository Root:** `/Users/thaladasrinivas/Downloads/Eluru-police-main`  
+**Repository Root:** `<repo-root>`  
 **Audit Date:** 2026-12-17  
 **Audit Scope:** Read-only verification of source code, dependency manifests, lockfiles, build configurations, native Android projects, Electron desktop packaging, SQLite & Supabase schemas, GIS/3D assets, and automated test suites.  
 **Verification Policy:** Only technologies, versions, files, symbols, and behaviors directly observed in the repository are reported. Unverified items are explicitly marked **Not Verified**. No source code, dependencies, or databases were modified, and no secrets or credentials are included.
@@ -29,7 +29,7 @@ HERO (Hybrid Emergency Response & Operations) is a multi-tier emergency response
 ## 2. Complete Repository Structure
 
 ```text
-/Users/thaladasrinivas/Downloads/Eluru-police-main/
+<repo-root>/
 ├── package.json                          # Monorepo root scripts (concurrently dev, build:all, build:gis3d)
 ├── package-lock.json
 ├── scripts/
@@ -486,7 +486,7 @@ flowchart LR
 
 ## 23. Exact Build and Execution Commands
 
-### 1. Monorepo Root (`/Users/thaladasrinivas/Downloads/Eluru-police-main`)
+### 1. Monorepo Root (`<repo-root>`)
 - **Install all:** `npm run install:all`
 - **Run backend + frontend dev:** `npm run dev`
 - **Build 3D GIS + backend + frontend:** `npm run build:all`

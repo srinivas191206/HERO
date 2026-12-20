@@ -7,7 +7,7 @@
 **Resilient Offline-First Emergency Dispatch, Citizen SOS Relay & Multi-Tier Disaster Command Platform**
 
 [![Test Suite](https://img.shields.io/badge/Tests-99%2F99%20Passing-16a34a?style=for-the-badge)](#verification--benchmarks)
-[![Backend Coverage](https://img.shields.io/badge/Line%20Coverage-82.14%25-0284c7?style=for-the-badge)](#verification--benchmarks)
+[![Backend Coverage](https://img.shields.io/badge/Line%20Coverage-82.21%25-0284c7?style=for-the-badge)](#verification--benchmarks)
 [![R2 Dispatch](https://img.shields.io/badge/R2%20vs%20FCFS-41.75%25%20Faster-7c3aed?style=for-the-badge)](#r2-triage--allocation-engine)
 [![Offline Modes](https://img.shields.io/badge/Transport-HTTPS%20%7C%20LAN%20%7C%20SMS%20%7C%20P2P-ea580c?style=for-the-badge)](#interactive-architecture-explorer)
 [![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
@@ -283,7 +283,7 @@ All automated suites below were executed directly against the synced `main` code
 | Check | Command | Verified Result |
 | :--- | :--- | :--- |
 | **Monorepo Automated Tests** | `npm run test:all` | **99 / 99 PASS** (`77` backend + `16` frontend + `6` SafeWalk) |
-| **Backend Test Coverage** | `node --test --experimental-test-coverage backend/dist/tests/*.test.js` | **82.14% line coverage** · **83.39% function coverage** |
+| **Backend Test Coverage** | `node --test --experimental-test-coverage backend/dist/tests/*.test.js` | **82.21% line coverage** · **83.39% function coverage** |
 | **R2 Simulation Benchmark** | `python scripts/r2_engine.py` | **41.75% faster** avg response vs FCFS (`61.16` vs `105.0 min`) |
 | **HTTP Load Benchmark** | `npm run perf:check` | Target SLA `< 3000 ms` (see [`EVIDENCE.md`](EVIDENCE.md) for loopback run) |
 

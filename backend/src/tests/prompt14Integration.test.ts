@@ -118,7 +118,7 @@ before(async () => {
   insertUser.run('u_p14_kkd_disp', 'p14_kkd_disp', pinHash, 'KKD City Dispatcher', 'city_dispatcher', null, 'd_kkd', 'city_kkd_kakinada', null, now);
   insertUser.run('u_p14_ps1_cmd', 'p14_ps1_cmd', pinHash, 'One Town SHO', 'station_commander', null, 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_one_town', now);
   insertUser.run('u_p14_off_a', 'p14_off_a', pinHash, 'Officer Arun (PS1)', 'officer', 'team_p14_alpha', 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_one_town', now);
-  insertUser.run('u_p14_off_b', 'p14_off_b', pinHash, 'Officer Bhaskar (PS2)', 'officer', null, 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_two_town', now);
+  insertUser.run('u_p14_off_b', 'p14_off_b', pinHash, 'Officer Bravo (PS2)', 'officer', null, 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_two_town', now);
   insertUser.run('u_p14_off_aditya', 'p14_off_aditya', pinHash, 'Aditya Officer', 'officer', null, 'd_kkd', 'city_kkd_aditya_university', null, now);
   insertUser.run('u_p14_aditya_cmd', 'p14_aditya_cmd', pinHash, 'Aditya City Cmd', 'city_commander', null, 'd_kkd', 'city_kkd_aditya_university', null, now);
   insertUser.run('u_p14_elr_off', 'p14_elr_off', pinHash, 'Eluru Officer', 'officer', null, 'd_eluru', null, null, now);

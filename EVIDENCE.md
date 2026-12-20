@@ -1,23 +1,23 @@
 # HERO — Phase-2 Evidence Report (`EVIDENCE.md`)
 
-**Team:** 404 TEAM NAME NOT FOUND (`HWA26-F5C9`) · Seat 37 · Hall 2.1  
+**Team Code:** `HWA26-F5C9`  
 **Hackathon:** HackWithAditya 2026 (18–20 Dec 2026)  
 **Project:** **HERO — Hybrid Emergency Response & Operations**  
-**Repository:** `git@github.com:srinivas191206/HERO.git`  
-**Release Tag:** `phase2-final` (points to the final verified commit on `main`, containing all R1–R5, NFR, security, latency, i18n, APK, and documentation commits)
+**Repository:** Public GitHub repository (submitted separately with tag `phase2-final`)  
+**Release Tag:** `phase2-final` (points to the final verified commit on `main`, containing all R1–R5, NFR, security, latency, i18n, APK, launcher, and documentation commits)
 
 ---
 
 ## Quick Verification Scorecard
 
-| Requirement | Points | Status | Primary Evidence |
-| :--- | :---: | :---: | :--- |
-| **R1: Offline-first incident reporting & peer relay** | 10 | **PASS** | `r1OfflinePeerSync.test.ts`, `peerRelayService.test.mjs`, `HeroNearbyPeerPlugin.java`, rebuilt `apks/HERO_Police_v1.6.apk` |
-| **R2: Incident prioritisation & resource allocation** | 9 | **PASS** | `r2PriorityAllocation.test.ts`, `scripts/r2_engine.py` (**41.75% faster than FCFS**), `R2PriorityService.ts` (**34.91%**), `ML_validation_algo.pdf` (**32.09%**) |
-| **R3: Command dashboard & broadcasts** | 7 | **PASS** | `r3r4Validation.test.ts`, `BroadcastPanel.tsx`, `AfterActionPdfService.ts` (City/District/Station PDF), Shift Log & Audit Trail |
-| **R4: RBAC & incident/location data protection** | 7 | **PASS** | `authorization.test.ts`, `prompt19Security.test.ts`, `r3r4Validation.test.ts`, bcrypt + HS256 JWT + `express-rate-limit` (`429`) + `audit_logs` |
-| **R5: Telugu/Hindi, TTS, 360 px & onboarding** | 5 | **PASS** | Lighthouse Accessibility **100 / 100** (`/login` & `/receiver`, 0 failed audits), 360 × 800 px **5 / 5 PASS**, `I18nContext.tsx`, `HeroTtsPlugin.java` |
-| **NFR: Performance, tests & 1-command setup** | 4 | **PASS** | `npm run test:all` **99 / 99** (`82.22%` backend line coverage), `perf-check.mjs` **p95 = 8.24 ms**, `Dockerfile` + `.dockerignore` + `docker-compose.yml` + offline launchers |
+| Requirement | Points | Status | Primary Evidence | Screenshot / Chart | Video Time (`HWA26-F5C9_demo.mp4`) |
+| :--- | :---: | :---: | :--- | :--- | :---: |
+| **R1: Offline-first incident reporting & peer relay** | 10 | **PASS** | `r1OfflinePeerSync.test.ts`, `peerRelayService.test.mjs`, `HeroNearbyPeerPlugin.java`, rebuilt `apks/HERO_Police_v1.6.apk` | See `HWA26-F5C9_docs.pdf` (R1 section) | *Add `MM:SS–MM:SS`* |
+| **R2: Incident prioritisation & resource allocation** | 9 | **PASS** | `r2PriorityAllocation.test.ts`, `scripts/r2_engine.py` (**41.75% faster than FCFS**), `R2PriorityService.ts` (**34.91%**), `ML_validation_algo.pdf` (**32.09%**) | [`r2_fcfs_vs_optimal_latency.png`](docs/assets/r2_fcfs_vs_optimal_latency.png), [`r2_improvement_distribution.png`](docs/assets/r2_improvement_distribution.png) | *Add `MM:SS–MM:SS`* |
+| **R3: Command dashboard & broadcasts** | 7 | **PASS** | `r3r4Validation.test.ts`, `BroadcastPanel.tsx`, `AfterActionPdfService.ts` (City/District/Station PDF), Shift Log & Audit Trail | [`evidence_socketio_scaling.png`](docs/assets/evidence_socketio_scaling.png) + `HWA26-F5C9_docs.pdf` (R3) | *Add `MM:SS–MM:SS`* |
+| **R4: RBAC & incident/location data protection** | 7 | **PASS** | `authorization.test.ts`, `prompt19Security.test.ts`, `r3r4Validation.test.ts`, bcrypt + HS256 JWT + `express-rate-limit` (`429`) + `audit_logs` | See `HWA26-F5C9_docs.pdf` (R4 section) | *Add `MM:SS–MM:SS`* |
+| **R5: Telugu/Hindi, TTS, 360 px & onboarding** | 5 | **PASS** | Lighthouse Accessibility **100 / 100** (`/login` & `/receiver`, 0 failed audits), 360 × 800 px **5 / 5 PASS**, `I18nContext.tsx`, `HeroTtsPlugin.java` | See `HWA26-F5C9_docs.pdf` (R5 section) | *Add `MM:SS–MM:SS`* |
+| **NFR: Performance, tests & 1-command setup** | 4 | **PASS** | `npm run test:all` **99 / 99** (`82.21%` backend line coverage), `perf-check.mjs` **p95 = 8.55 ms**, `Dockerfile` + `.dockerignore` + `docker-compose.yml` + offline launchers | [`evidence_socketio_scaling.png`](docs/assets/evidence_socketio_scaling.png) + `HWA26-F5C9_docs.pdf` (NFR) | *Add `MM:SS–MM:SS`* |
 
 ---
 

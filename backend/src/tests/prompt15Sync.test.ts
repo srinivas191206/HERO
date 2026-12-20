@@ -61,7 +61,7 @@ before(async () => {
   insertUser.run('u_p15_kkd_disp', 'p15_kkd_disp', pinHash, 'KKD Disp', 'city_dispatcher', 'd_kkd', 'city_kkd_kakinada', null, now);
   insertUser.run('u_p15_ps1_cmd', 'p15_ps1_cmd', pinHash, 'One Town SHO', 'station_commander', 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_one_town', now);
   insertUser.run('u_p15_off_a', 'p15_off_a', pinHash, 'Officer Arun', 'officer', 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_one_town', now);
-  insertUser.run('u_p15_off_b', 'p15_off_b', pinHash, 'Officer Bhaskar', 'officer', 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_one_town', now);
+  insertUser.run('u_p15_off_b', 'p15_off_b', pinHash, 'Officer Bravo', 'officer', 'd_kkd', 'city_kkd_kakinada', 'ps_kkd_one_town', now);
   insertUser.run('u_p15_aditya_cmd', 'p15_aditya_cmd', pinHash, 'Aditya Cmd', 'city_commander', 'd_kkd', 'city_kkd_aditya_university', null, now);
 
   const app = express();

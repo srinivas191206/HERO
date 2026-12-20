@@ -1,8 +1,8 @@
 # HERO – Technical Validation, Performance Testing & Operational Reliability Evaluation
 
 **Project:** HERO – Hybrid Emergency Response & Operations  
-**Team:** 404 TEAM NAME NOT FOUND (`HWA26-F5C9`)  
-**Repository:** `https://github.com/srinivas191206/HERO` (audited at commit `52b232e`)  
+**Team Code:** `HWA26-F5C9`  
+**Repository:** Submitted GitHub repository (tag `phase2-final`; initial audit at commit `52b232e`)  
 **Audit Environment:** Windows (`Node v24.13.0`, `Python 3.13.0`; `node_modules` and `backend/dist` not installed in this local checkout)
 
 ---

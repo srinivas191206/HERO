@@ -1,7 +1,7 @@
 # HERO — Complete Codebase Audit, System Validation & Feasibility Assessment
 
 **Project:** HERO – Hybrid Emergency Response & Operations  
-**Team:** 404 TEAM NAME NOT FOUND (`HWA26-F5C9`)  
+**Team Code:** `HWA26-F5C9`  
 **Evaluation:** Hack With Aditya 2026 – Phase 2  
 **Audit Mode:** Read-only inspection (no repository files modified)  
 **Environment Checked:** Windows (`Node v24.13.0`, `Python 3.13.0`; `node_modules` and `backend/dist` not installed in this checkout)
