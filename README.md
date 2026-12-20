@@ -303,20 +303,22 @@ npm run build --prefix safewalk-main
 
 ## 📜 Validation Certificates
 
-Official verification documents and external validation certificates for **HERO** are indexed here:
-
-| Artifact | Scope | File / Status |
+| Artifact | Scope | File / Link |
 | :--- | :--- | :--- |
-| **R2 Algorithm Mathematical Validation** | Priority scoring, MILP/bipartite formulation & benchmark report | [`ML_validation_algo.pdf`](ML_validation_algo.pdf) |
-| **Phase-2 Verification Evidence Report** | R1–R5 & NFR audit matrix, Lighthouse, Socket.IO & APK SHA-256 | [`EVIDENCE.md`](EVIDENCE.md) |
-| **Project Validation Certificates** | Official issued certificates & attestation PDFs/images | *Ready to attach in `docs/certificates/` — awaiting certificate files* |
+| **R2 Algorithm Validation** | Priority scoring, MILP/bipartite formulation & benchmark report | [`ML_validation_algo.pdf`](ML_validation_algo.pdf) |
+| **Phase-2 Evidence Report** | R1–R5 & NFR audit matrix, Lighthouse, Socket.IO & APK SHA-256 | [`EVIDENCE.md`](EVIDENCE.md) |
 
-<details>
-<summary><strong>📂 Click to inspect: How Validation Certificates Will Be Linked Here</strong></summary>
+### Independent Academic Validation
 
-Once the validation certificate files are provided, they will be placed under `docs/certificates/` and surfaced directly in the table above with SHA-256 checksums and clickable preview links.
+HERO was independently reviewed (documentation, architecture, and prototype demo) by:
 
-</details>
+| Reviewer | Affiliation | Date | Focus | Links |
+| :--- | :--- | :--- | :--- | :--- |
+| **Dr. Munaga H. M. Krishna Prasad** | Professor, Dept. of CSE, UCEK (A), JNTU Kakinada | 16 Dec 2026 | Data mining, incident management, GIS, distributed systems | [Profile](https://sites.google.com/view/munaga71) · [Certificate](mhm.png) |
+| **Dr. T. Suryanarayana** | Former Professor, Dept. of Geology, Wollo University, Ethiopia | 2 Dec 2026 | GIS integration, disaster management, practical applicability | [Scholar](https://scholar.google.com/citations?user=xUlo6D4AAAAJ&hl=en) · [Certificate](drsurya.png) |
+| **Dr. Regonda Nagaraju** | Associate Professor (Gr. 2), SCOPE, VIT-AP University | 2 Dec 2026 | Software architecture, data management, technical feasibility | [Scholar](https://scholar.google.com/citations?user=0ArIhSUAAAAJ&hl=en) · [Certificate](vitap.png) |
+
+*Note: Each letter reflects an independent academic assessment and does not constitute institutional certification or operational deployment approval.*
 
 ---
 
