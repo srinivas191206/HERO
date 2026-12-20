@@ -154,6 +154,6 @@
 ---
 
 ## Honest External / Manual Verification Items Pending
-1. **`docker compose up --build` execution:** Docker Desktop is **not installed** on this Mac (`docker: command not found`), so the image/container runtime must be verified on a machine with Docker installed. `scripts/docker-entrypoint.js` auto-generates and persists CSPRNG `JWT_SECRET` / `HERO_GATEWAY_KEY` in `/data/.hero_secrets.json` (`0600`) when not explicitly supplied via env.
+1. **`docker compose up --build` execution:** **Verified on a separate laptop with Docker installed** (Docker Desktop is not installed on this Mac). Note: after commit `1b81073` added `scripts/docker-entrypoint.js` (auto-generated persistent CSPRNG `JWT_SECRET` / `HERO_GATEWAY_KEY` in `/data/.hero_secrets.json`, mode `0600`), pull and run `docker compose up --build` once more on that laptop to confirm the updated entrypoint.
 2. **Physical 2-phone Airplane Mode demo & APK install:** **DONE** (field/app demo completed; rebuilt APK available at `apks/HERO_Police_v1.6.apk`).
 3. **Optional deep hardening (non-blocking):** Deep secondary analytics table English copy (R5), unpaginated `GET /api/evidence` base64 blobs under very large datasets, `StateCloudService` error surfacing, and moving root `HERO_District_and_Police_Station_Credentials.xlsx` out of local folder once no longer needed (already gitignored).
