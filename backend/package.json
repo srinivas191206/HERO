@@ -2,6 +2,7 @@
   "name": "kurnool-police-backend",
   "version": "1.0.0",
   "description": "Tactical Backend and Synchronization Server for Kurnool Heros",
+  "license": "MIT",
   "main": "dist/index.js",
   "scripts": {
     "dev": "nodemon src/index.ts",

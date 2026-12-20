@@ -1,6 +1,7 @@
 {
   "name": "hero-3d-gis-kakinada",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

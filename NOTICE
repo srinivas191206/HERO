@@ -1,0 +1,31 @@
+HERO — Third-Party Software & Data Notices
+==========================================
+
+The original source code of HERO (Hybrid Emergency Response & Operations)
+is licensed under the MIT License (see LICENSE).
+
+HERO incorporates or distributes the following third-party open-source
+components and open datasets under their respective licenses:
+
+1. CesiumJS (frontend/public/gis-3d/cesium/)
+   - Copyright 2011-2022 Cesium Contributors
+   - License: Apache License 2.0
+   - Reference: https://github.com/CesiumGS/cesium/blob/main/LICENSE.md
+
+2. OpenStreetMap Geospatial Data (gis-3d-explorer/public/data/, frontend/public/gis-3d/data/)
+   - Attribution: © OpenStreetMap contributors
+   - License: Open Database License (ODbL)
+   - Reference: https://www.openstreetmap.org/copyright
+
+3. Leaflet & React-Leaflet
+   - License: BSD 2-Clause / Hippocratic / MIT (per upstream package licenses)
+
+4. Radix UI / shadcn/ui Primitives (safewalk-main/src/components/ui/)
+   - License: MIT License
+
+5. Android Gradle Wrapper & Capacitor Runtime
+   - License: Apache License 2.0 / MIT (per upstream package licenses)
+
+6. Optional Weather, Elevation & Imagery Feeds (runtime only)
+   - Open-Meteo, RainViewer, AWS Terrarium, and Esri World Imagery remain
+     subject to their respective upstream terms of service and attributions.

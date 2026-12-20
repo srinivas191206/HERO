@@ -81,4 +81,4 @@ The following exist in the repository but require external hardware, cloud crede
   - Root gitignored `HERO_Police_v1.6.apk` and `HERO_Receiver_v1.0.apk` are byte-identical (SHA-256) to copies in `apks/`; `SafeWalk_HERO_Standalone.apk` is an older distinct build.
   - `docs/assets/hero_bg.png` is byte-identical to `frontend/public/hero-bg.png`.
 - **Legacy naming across monorepo:** Root/backend package names still use `kurnool-police-*`, folder is `Eluru-police-main`, default hub is `Eluru District Hub` (`d_eluru`), and 3D GIS demo covers Aditya University / Kakinada.
-- **License:** No `LICENSE` file is present yet; owner should choose and add the intended license (e.g., MIT, Apache-2.0, or proprietary).
+- **License:** Project source is licensed under the **MIT License** ([`LICENSE`](../LICENSE)), with open-source components and OSM geospatial datasets attributed in [`NOTICE`](../NOTICE).

@@ -10,6 +10,7 @@
 [![Backend Coverage](https://img.shields.io/badge/Line%20Coverage-82.14%25-0284c7?style=for-the-badge)](#verification--benchmarks)
 [![R2 Dispatch](https://img.shields.io/badge/R2%20vs%20FCFS-41.75%25%20Faster-7c3aed?style=for-the-badge)](#r2-triage--allocation-engine)
 [![Offline Modes](https://img.shields.io/badge/Transport-HTTPS%20%7C%20LAN%20%7C%20SMS%20%7C%20P2P-ea580c?style=for-the-badge)](#interactive-architecture-explorer)
+[![License: MIT](https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge)](LICENSE)
 
 [Architecture](#-interactive-architecture-explorer) •
 [Portals](#-interactive-portal-explorer) •
@@ -17,6 +18,7 @@
 [Quick Start](#-launch-runbook) •
 [Benchmarks](#-verification--benchmarks) •
 [Certificates](#-validation-certificates) •
+[License](#-license--third-party-attribution) •
 [Docs](#-documentation-index)
 
 </div>
@@ -335,3 +337,10 @@ Once the validation certificate files are provided, they will be placed under `d
 - [Feature Matrix](docs/FEATURE_IMPLEMENTATION.md) · [API Reference](docs/API_REFERENCE.md) · [Technology Stack](docs/TECHNOLOGY_STACK.md)
 - [Setup & Execution](docs/SETUP_AND_EXECUTION.md) · [Security & Compliance](docs/SECURITY_AND_COMPLIANCE.md) · [Testing & Validation](docs/TESTING_AND_VALIDATION.md)
 - [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
+
+---
+
+## ⚖️ License & Third-Party Attribution
+
+- **Project License:** Released under the [MIT License](LICENSE).
+- **Third-Party Notices:** CesiumJS (`Apache-2.0`), OpenStreetMap data (`ODbL`), Leaflet, Radix/shadcn UI primitives, and runtime external feeds are explicitly credited in [NOTICE](NOTICE).
